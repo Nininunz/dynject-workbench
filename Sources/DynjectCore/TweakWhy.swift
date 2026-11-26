@@ -431,7 +431,16 @@ public enum Why {
         case nil:
             add(status, "\(dylibName) has no dylib-sha256 approval, so \(effect)", approveFix)
         case file?:
-            add(.pass, "approved: the file is the approved build (sha256 \(file.prefix(16))…); dynjectd checks approvals (\(mode.rawValue))", nil)
+            // The approval is for this file. The engine also wants everything it links to be a system library.
+            var seen = Set<String>()
+            let outside = (i.dylibSlices ?? []).flatMap(\.linkedLibraries)
+                .filter { !MachOInfo.isSystemLibraryPath($0) && seen.insert($0).inserted }
+            if let first = outside.first {
+                add(status, "the file is the approved build, but it links \(first)\(outside.count > 1 ? " and \(outside.count - 1) more" : ""), "
+                    + "which the approval doesn't cover, so \(effect)", "link that code statically, rebuild and reinstall")
+            } else {
+                add(.pass, "approved: the file is the approved build (sha256 \(file.prefix(16))…); dynjectd checks approvals (\(mode.rawValue))", nil)
+            }
         case let other?:
             add(status, "the file isn't the approved build (approved \(other.prefix(16))…, file \(file.prefix(16))…), so \(effect)",
                 "if you rebuilt or reinstalled it yourself: \(approveFix); otherwise find out what replaced it")

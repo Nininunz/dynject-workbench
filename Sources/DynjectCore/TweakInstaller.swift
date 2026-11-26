@@ -119,6 +119,22 @@ public struct MachOInfo: Equatable, Sendable {
         public var size: Int = 0
         /// LC_UUID, as "8-4-4-4-12" upper-case hex: what crash reports and dSYMs identify a build by.
         public var uuid: String? = nil
+        /// The libraries this slice makes dyld load (LC_LOAD_DYLIB and its weak, re-export, lazy and upward
+        /// forms), as written in the file: "/usr/lib/libobjc.A.dylib", "@rpath/libHelper.dylib".
+        public var linkedLibraries: [String] = []
+    }
+
+    /// Whether dyld finds a linked library on the sealed system volume. The approval-checking engine accepts only
+    /// these (tweak_is_system_library_path): an approval covers the tweak's file, not other files it links.
+    public static func isSystemLibraryPath(_ name: String) -> Bool {
+        guard name.hasPrefix("/System/Library/") || name.hasPrefix("/usr/lib/") else { return false }
+        return !name.contains("/../") && !name.contains("/./") && !name.contains("//")
+    }
+
+    /// Linked libraries that aren't system ones, from every slice, in file order without repeats.
+    public var nonSystemLibraries: [String] {
+        var seen = Set<String>()
+        return slices.flatMap(\.linkedLibraries).filter { !Self.isSystemLibraryPath($0) && seen.insert($0).inserted }
     }
 
     /// Each slice's UUID by architecture (slices without LC_UUID left out).
@@ -156,6 +172,7 @@ public struct MachOInfo: Equatable, Sendable {
                   let fileType = le32(offset + 12), let ncmds = le32(offset + 16) else { return nil }
             var signed = false
             var uuid: String?
+            var linked: [String] = []
             var lc = offset + 32
             for _ in 0..<min(Int(ncmds), 10_000) {
                 guard let cmd = le32(lc), let size = le32(lc + 4), size >= 8 else { break }
@@ -165,10 +182,16 @@ public struct MachOInfo: Equatable, Sendable {
                     uuid = [hex.prefix(8), hex.dropFirst(8).prefix(4), hex.dropFirst(12).prefix(4),
                             hex.dropFirst(16).prefix(4), hex.dropFirst(20)].joined(separator: "-")
                 }
+                // LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB
+                if [0xC, 0x8000_0018, 0x8000_001F, 0x20, 0x8000_0023].contains(cmd), size >= 24,
+                   let nameOffset = le32(lc + 8), nameOffset >= 24, nameOffset < size, lc + Int(size) <= bytes.count {
+                    let field = bytes[(lc + Int(nameOffset))..<(lc + Int(size))]
+                    linked.append(String(decoding: field.prefix { $0 != 0 }, as: UTF8.self))
+                }
                 lc += Int(size)
             }
             return Slice(arch: archName(cpu: cpu, subtype: sub), isDylib: fileType == 6, isSigned: signed,
-                         offset: offset, size: bytes.count - offset, uuid: uuid)
+                         offset: offset, size: bytes.count - offset, uuid: uuid, linkedLibraries: linked)
         }
 
         guard let magic = be32(0) else { return nil }
@@ -209,6 +232,12 @@ public struct MachOInfo: Equatable, Sendable {
         if info.slices.contains(where: { !$0.isDylib }) { errors.append("\(name) is a Mach-O file but not a dylib (build it with -dynamiclib).") }
         if !info.archs.contains("arm64e") {
             errors.append("\(name) has no arm64e slice (it has \(info.archs.joined(separator: ", "))), so Apple's own apps can't load it. Build with -arch arm64e.")
+        }
+        let outside = info.nonSystemLibraries
+        if !outside.isEmpty {
+            warnings.append("\(name) links \(outside.prefix(3).joined(separator: ", "))\(outside.count > 3 ? " and \(outside.count - 3) more" : ""), "
+                + "which \(outside.count == 1 ? "isn't a system library" : "aren't system libraries"). An approval covers only the tweak's own file, "
+                + "so a dynjectd that enforces approvals won't inject it. Link that code statically.")
         }
         let missing = ["x86_64", "arm64"].filter { !info.archs.contains($0) }
         if !missing.isEmpty {

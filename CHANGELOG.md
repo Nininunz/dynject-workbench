@@ -4,6 +4,15 @@ changelog
 newest first. for testers; the commit log has the details.
 
 
+unreleased
+----------
+
+- an approval covers a tweak's own file, not other libraries it links. the engine now refuses an
+  approved tweak that links anything outside the system (`@rpath/…`, `/usr/local/…`), and
+  workbench says so first: the install review and `dw doctor` warn about such a dylib, and
+  `dw why` names the library. tweaks built with the sdk link only system libraries.
+
+
 0.1.16 (2026-11-26)
 -------------------
 

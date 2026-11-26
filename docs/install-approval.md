@@ -81,6 +81,18 @@ through the same install. A repo format and update checks come after this works 
 3. **Watch.** Run audit mode for a while. `dw doctor` reports what enforce would block.
 4. **Enforce.** Switch the key once doctor is clean. Keep `audit` as the documented way back.
 
+## What an approval covers (2026-11-26)
+
+One file. Its load commands are part of the hashed bytes, so the *names* of the libraries it links are fixed, but
+those libraries' contents are not. The engine therefore accepts an approved dylib only if every library it links
+(in each architecture) is under `/System/Library/` or `/usr/lib/`, which are on the sealed system volume. A dylib
+that names anything else (`@rpath/libHelper.dylib`, `@loader_path/…`, `/usr/local/lib/…`) counts as not approved:
+skipped in enforce mode, logged in audit mode. Workbench warns at install and in doctor, and `dw why` names the
+library. The way out for a tweak is to link that code statically.
+
+Not covered, and not coverable by a check before launch: code a tweak loads by itself while it runs (`dlopen`,
+`NSBundle`). None of the bundled tweaks or the sdk does that.
+
 ## Open problems (from the 2026-11-24 review)
 
 - **The check and the load aren't bound together.** dynjectd hashes the file, then dyld opens the path later. Root
