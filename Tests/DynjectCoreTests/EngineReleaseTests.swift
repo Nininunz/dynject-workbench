@@ -131,7 +131,7 @@ final class EngineReleaseTests: XCTestCase {
     }
 
     func testDiscoverySelectsOnlySignedCompatibleRelease() throws {
-        let (manifest, signature, _) = try fixture()
+        let (manifest, signature, archive) = try fixture()
         let names = ["dynject-engine.json", "dynject-engine.json.sig", "dynject-engine-0.1.0-alpha.1-26B131-arm64e.zip"]
         func release(tag: String) -> [String: Any] {
             ["draft": false, "prerelease": true, "tag_name": tag,
@@ -156,6 +156,23 @@ final class EngineReleaseTests: XCTestCase {
                                                      workbenchVersion: SemanticVersion("0.1.17"), fetcher: transport)
         XCTAssertEqual(found.candidate?.version.description, "0.1.0-alpha.1")
         XCTAssertEqual(found.rejectedReleases, 1)
+
+        let parent = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let downloaded = try EngineReleaseDiscovery.download(found, publicKey: key.publicKey.rawRepresentation,
+            to: parent, fetcher: { url, limit in
+                XCTAssertEqual(url.lastPathComponent, names[2])
+                XCTAssertEqual(limit, EngineRelease.maxArchive)
+                return archive
+            })
+        XCTAssertEqual(downloaded.manifest.version.description, "0.1.0-alpha.1")
+        XCTAssertEqual(downloaded.archiveSHA256, sha256Hex(archive))
+        let mode = try FileManager.default.attributesOfItem(atPath: downloaded.directory)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o700)
+
+        XCTAssertThrowsError(try EngineReleaseDiscovery.download(found, publicKey: key.publicKey.rawRepresentation,
+            to: parent, fetcher: { _, _ in Data("changed archive".utf8) }))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: parent.path).count, 1)
     }
 
     /// Optional cross-repo test with assets from dynject-fork/tools/release/build.sh.

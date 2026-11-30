@@ -6,36 +6,38 @@ public enum EngineReleaseDiscovery {
         public var candidate: EngineRelease.Manifest?
         public var checkedAt: Date
         public var rejectedReleases: Int
+        var assets: SignedAssets?
+    }
+
+    struct SignedAssets: Sendable {
+        var manifest: Data
+        var signature: Data
+        var archiveURL: URL
     }
 
     private static let releasesURL = URL(string: "https://api.github.com/repos/Nininunz/dynject/releases?per_page=30")!
 
     private static func fetch(_ url: URL, limit: Int) throws -> Data {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("dynject-workbench/\(WorkbenchInfo.version)", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let session = URLSession(configuration: .ephemeral)
-        let semaphore = DispatchSemaphore(value: 0)
-        var responseData: Data?
-        var response: URLResponse?
-        var failure: Error?
-        session.dataTask(with: request) { data, result, error in
-            responseData = data
-            response = result
-            failure = error
-            semaphore.signal()
-        }.resume()
-        guard semaphore.wait(timeout: .now() + 25) == .success else {
-            session.invalidateAndCancel()
-            throw EngineRelease.Failure.refused("GitHub request timed out")
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("dynject-fetch-\(UUID().uuidString)")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false,
+                               attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("response")
+        let result = try ProcessRunner.run("/usr/bin/curl", [
+            "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+            "--proto-redir", "=https", "--max-redirs", "5", "--connect-timeout", "15",
+            "--max-time", limit > 2 * 1024 * 1024 ? "120" : "25",
+            "--max-filesize", String(limit), "--user-agent", "dynject-workbench/\(WorkbenchInfo.version)",
+            "--header", "Accept: application/vnd.github+json", "--output", output.path,
+            url.absoluteString,
+        ])
+        guard result.status == 0,
+              let size = (try? fm.attributesOfItem(atPath: output.path)[.size]) as? NSNumber,
+              size.intValue <= limit else {
+            throw EngineRelease.Failure.refused("GitHub download failed or exceeded its size limit")
         }
-        session.finishTasksAndInvalidate()
-        if let failure { throw failure }
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              let data = responseData, data.count <= limit else {
-            throw EngineRelease.Failure.refused("GitHub returned an error or oversized response")
-        }
-        return data
+        return try Data(contentsOf: output)
     }
 
     private static func assetURL(_ raw: Any?) -> URL? {
@@ -64,6 +66,7 @@ public enum EngineReleaseDiscovery {
             throw EngineRelease.Failure.refused("invalid GitHub releases response")
         }
         var newest: EngineRelease.Manifest?
+        var selected: SignedAssets?
         var rejected = 0
         for release in releases {
             guard release["draft"] as? Bool == false,
@@ -88,13 +91,54 @@ public enum EngineReleaseDiscovery {
                   let signature = try? fetcher(signatureURL, 64),
                   let manifest = try? EngineRelease.verifyManifest(manifestData, signature: signature, publicKey: publicKey),
                   manifest.version == listedVersion, urls.count == 3,
-                  urls[manifest.archiveName] != nil else {
+                  let archiveURL = urls[manifest.archiveName] else {
                 rejected += 1
                 continue
             }
             guard manifest.macOSBuild == build, manifest.minimumWorkbenchVersion <= workbench else { continue }
-            if newest == nil || manifest.version > newest!.version { newest = manifest }
+            if newest == nil || manifest.version > newest!.version {
+                newest = manifest
+                selected = SignedAssets(manifest: manifestData, signature: signature,
+                                        archiveURL: archiveURL)
+            }
         }
-        return Result(candidate: newest, checkedAt: Date(), rejectedReleases: rejected)
+        return Result(candidate: newest, checkedAt: Date(), rejectedReleases: rejected, assets: selected)
+    }
+
+    /// Saves only the signed three-asset package in a private folder. Nothing is installed.
+    public static func download(_ result: Result, publicKey: Data, to parent: URL) throws -> EngineRelease.Package {
+        try download(result, publicKey: publicKey, to: parent, fetcher: fetch)
+    }
+
+    static func download(_ result: Result, publicKey: Data, to parent: URL,
+                         fetcher: (URL, Int) throws -> Data) throws -> EngineRelease.Package {
+        guard let candidate = result.candidate, let assets = result.assets else {
+            throw EngineRelease.Failure.refused("no signed release candidate to download")
+        }
+        let fm = FileManager.default
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        let folder = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false,
+                               attributes: [.posixPermissions: 0o700])
+        do {
+            let archive = try fetcher(assets.archiveURL, EngineRelease.maxArchive)
+            let files = ["dynject-engine.json": assets.manifest,
+                         "dynject-engine.json.sig": assets.signature,
+                         candidate.archiveName: archive]
+            for (name, bytes) in files {
+                let path = folder.appendingPathComponent(name)
+                try bytes.write(to: path, options: .atomic)
+                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
+            }
+            let package = try EngineRelease.verifyLocalPackage(at: folder.path, publicKey: publicKey)
+            guard package.manifest == candidate else {
+                throw EngineRelease.Failure.refused("signed release changed after discovery")
+            }
+            return package
+        } catch {
+            try? fm.removeItem(at: folder)
+            throw error
+        }
     }
 }

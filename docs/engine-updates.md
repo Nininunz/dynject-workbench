@@ -100,15 +100,33 @@ preview launches cannot request a live engine install.
 
 this first app step uses the existing core verifier and helper, so the local
 package path is reviewable without a repository or download path. it is not
-installed in the released Workbench app yet. the next step is bounded download
-of a discovered first-party release, followed by this same package review. the
-current GitHub check verifies release metadata but does not download the archive.
+installed in the released Workbench app yet.
 
 the development app built, and its fixture UI smoke test passed 109 of 109
 checks. that test now creates its own Brutalium fixture dylib instead of
 depending on a live tweak path; the previous run failed when that live path was
 absent. the smoke test confirmed the engine update panel was disabled and that
 the live config, daemon pid, running apps, and Safe Mode state did not change.
+
+## release download audit
+
+the development app can now check `Nininunz/dynject` GitHub releases, with an
+opt-in prerelease toggle. it selects only a compatible, signed manifest from
+the fixed first-party repository. after checking whether that version is newer
+than the installed managed engine, it downloads the archive into a private
+temporary folder. curl limits transfer size, time, redirects, and protocols to
+https. the complete local package then passes the same signature, archive,
+layout, and file-hash verification as a manually selected folder. it opens the
+same install review; downloading alone never requests administrator rights.
+the temporary folder is removed when the review closes or the app exits.
+Workbench refuses to quit while an engine installation is in progress, so its
+reviewed assets stay available until the helper returns.
+
+the fake GitHub transport test covered release selection, a complete signed
+download, and a changed archive refusal with cleanup. a read-only live GitHub
+check found no compatible signed release, so a real published download has not
+yet been exercised. discovery cannot prove release freshness. the updated app
+has not been installed or published.
 
 ## audit of the contract before implementation
 

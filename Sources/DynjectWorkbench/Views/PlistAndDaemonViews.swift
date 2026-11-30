@@ -110,6 +110,7 @@ struct PlistView: View {
 
 struct DaemonView: View {
     @Bindable var model: WorkbenchModel
+    @State private var includePrereleases = false
 
     var body: some View {
         ScrollView {
@@ -147,12 +148,18 @@ struct DaemonView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(model.engineUpdates.status)
                     .accessibilityIdentifier("engine-update-status")
-                Text("Choose a local first-party release folder containing the signed manifest, signature, and archive. Workbench verifies every file before showing an install plan.")
+                Text("Check first-party releases or choose a local folder with the signed manifest, signature, and archive. Workbench verifies every file before showing an install plan.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let message = model.engineUpdates.message {
                     Text(message).font(.callout).textSelection(.enabled)
                 }
                 HStack {
+                    Button("Check for Releases…") {
+                        model.engineUpdates.downloadLatest(includePrerelease: includePrereleases)
+                    }
+                    .disabled(!model.engineUpdates.enabled || model.engineUpdates.isBusy ||
+                              model.hasUnsavedConfig || model.isWriting || model.isInstallingTweak)
+                    .accessibilityIdentifier("check-engine-releases")
                     Button("Review Signed Package…") { chooseEnginePackage() }
                         .disabled(!model.engineUpdates.enabled || model.engineUpdates.isBusy ||
                                   model.hasUnsavedConfig || model.isWriting || model.isInstallingTweak)
@@ -162,6 +169,9 @@ struct DaemonView: View {
                     if model.engineUpdates.isBusy { ProgressView().controlSize(.small) }
                     Spacer()
                 }
+                Toggle("Include prereleases", isOn: $includePrereleases)
+                    .disabled(!model.engineUpdates.enabled || model.engineUpdates.isBusy)
+                    .font(.caption)
                 if !model.engineUpdates.enabled {
                     Text("Engine installation is unavailable in a fixture or preview launch.")
                         .font(.caption).foregroundStyle(.secondary)

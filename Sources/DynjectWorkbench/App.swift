@@ -49,10 +49,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func applicationWillTerminate(_ notification: Notification) {
         model?.installReview = nil
+        model?.engineUpdates.review = nil
     }
 
     @MainActor
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if let model, model.engineUpdates.isInstalling {
+            let alert = NSAlert()
+            alert.messageText = "Engine installation is still running"
+            alert.informativeText = "Wait for the installation result before quitting Workbench."
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            return .terminateCancel
+        }
         guard let model, model.env.smokeTestReportDirectory == nil,
               model.hasUnsavedConfig || model.plistIsDirty else { return .terminateNow }
         let alert = NSAlert()

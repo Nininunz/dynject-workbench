@@ -54,7 +54,9 @@ struct SmokeTest {
             _ = check("section \(s.rawValue)", ok, ok ? "found \(probe)" : "\(probe) missing")
             if s == .daemon {
                 let updateBoxVisible = await AXSelf.exists("engine-update-box")
-                _ = check("engine updater isolated", !model.engineUpdates.enabled && updateBoxVisible,
+                let releaseButtonVisible = await AXSelf.exists("check-engine-releases")
+                _ = check("engine updater isolated", !model.engineUpdates.enabled &&
+                          updateBoxVisible && releaseButtonVisible,
                           "fixture cannot request a live engine install")
             }
             await settle()
