@@ -14,6 +14,11 @@ archive=$(find "$here/assets" -maxdepth 1 -name '*.zip' -print -quit)
 ditto -x -k --norsrc --noextattr --noqtn --noacl "$archive" "$here/extracted" || fail 'could not extract test helper'
 test_helper="$here/extracted/dynject-engine/amfid_state"
 [ "$("$test_helper")" = ORIGINAL ] || fail 'baseline amfid state'
+# Give the disposable guest a differently signed daemon, so replacement and
+# recovery exercise different bytes while preserving the real entitlements.
+codesign --force --sign - --identifier dynject.vm.legacy --preserve-metadata=entitlements /opt/dynject/bin/dynjectd > "$results/legacy-sign.log" 2>&1 || fail 'could not sign changed VM baseline'
+codesign --verify --strict /opt/dynject/bin/dynjectd || fail 'changed VM baseline signature invalid'
+[ "$(shasum -a 256 /opt/dynject/bin/dynjectd | cut -d ' ' -f 1)" != "$(shasum -a 256 "$here/extracted/dynject-engine/dynjectd" | cut -d ' ' -f 1)" ] || fail 'VM baseline daemon did not change'
 engine_hashes() {
   for path in /opt/dynject/bin/dynjectd /opt/dynject/bin/dynject_loader /opt/dynject/bin/amfid_state \
     /Library/LaunchDaemons/com.dynject.dynjectd.plist; do
@@ -36,6 +41,20 @@ cmp -s "$results/before-engine.txt" "$results/after-rollback-engine.txt" || fail
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'rollback daemon count'
 [ "$("$test_helper")" = ORIGINAL ] || fail 'rollback amfid state'
 
+if "$here/DynjectEngineInstallVM" "$here/assets" --migrate --crash-after-write > "$results/crash.log" 2>&1; then
+  fail 'crash hook was accepted'
+fi
+engine_hashes > "$results/after-crash-engine.txt"
+cmp -s "$results/before-engine.txt" "$results/after-crash-engine.txt" && fail 'crash hook did not leave a partial write'
+"$here/DynjectEngineInstallVM" --recover > "$results/recovery.log" 2>&1 || fail 'pending transaction recovery failed'
+grep -Fq 'RECOVERED:' "$results/recovery.log" || fail 'recovery did not report pending transaction'
+engine_hashes > "$results/after-recovery-engine.txt"
+cmp -s "$results/before-engine.txt" "$results/after-recovery-engine.txt" || fail 'crash recovery did not restore old engine'
+[ "$(shasum -a 256 /opt/dynject/etc/dynjectd.conf | cut -d ' ' -f 1)" = "$config_before" ] || fail 'config changed during crash recovery'
+[ "$(tweak_hashes)" = "$tweaks_before" ] || fail 'tweaks changed during crash recovery'
+[ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'recovery daemon count'
+[ "$("$test_helper")" = ORIGINAL ] || fail 'recovery amfid state'
+
 "$here/DynjectEngineInstallVM" "$here/assets" --migrate > "$results/install.log" 2>&1 || fail 'real VM install failed'
 "$here/dw" engine status > "$results/managed-status.txt" 2>&1 || fail 'receipt verification failed'
 grep -Fq 'engine: managed' "$results/managed-status.txt" || fail 'engine is not managed'
@@ -43,4 +62,4 @@ grep -Fq 'engine: managed' "$results/managed-status.txt" || fail 'engine is not 
 [ "$(tweak_hashes)" = "$tweaks_before" ] || fail 'tweaks changed during install'
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'installed daemon count'
 [ "$(/opt/dynject/bin/amfid_state)" = ORIGINAL ] || fail 'installed amfid state'
-echo 'DONE engine installer: injected rollback restored baseline; managed install preserved config and tweaks; one daemon; amfid ORIGINAL' | tee "$results/summary.txt"
+echo 'DONE engine installer: changed daemon bytes, injected rollback, crash recovery, managed install; config and tweaks preserved; one daemon; amfid ORIGINAL' | tee "$results/summary.txt"

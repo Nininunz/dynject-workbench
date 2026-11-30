@@ -3,6 +3,8 @@ import Foundation
 
 /// Fixed-path, one-shot engine transaction. Only the VM executable currently calls this on a live root.
 public enum EngineInstallTransaction {
+    /// Test hook: leaves the durable journal pending, as an abrupt process exit would.
+    public struct SimulatedInterruption: Error {}
     public struct Paths: Sendable {
         public let prefix: String
         public init(prefix: String = "") { self.prefix = prefix }
@@ -35,6 +37,22 @@ public enum EngineInstallTransaction {
         let gid: gid_t
     }
 
+    private struct Journal: Codable {
+        struct Entry: Codable {
+            var path: String
+            var existed: Bool
+            var sha256: String?
+            var mode: UInt16
+            var uid: UInt32
+            var gid: UInt32
+        }
+        var formatVersion = 1
+        var phase: String
+        var entries: [Entry]
+        var configSHA256: String?
+        var wasMissing: Bool
+    }
+
     private static func fail(_ why: String) -> EngineRelease.Failure { .refused("Engine install: \(why)") }
     private static func regular(_ path: String, limit: Int = 128 * 1024 * 1024) throws -> Data {
         let fd = open(path, O_RDONLY | O_NOFOLLOW)
@@ -65,6 +83,13 @@ public enum EngineInstallTransaction {
         }
     }
 
+    private static func syncDirectory(_ path: String) throws {
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard fd >= 0 else { throw fail("cannot open directory for sync: \(path)") }
+        defer { close(fd) }
+        guard fsync(fd) == 0 else { throw fail("cannot sync directory: \(path)") }
+    }
+
     private static func writeAtomic(_ data: Data, to path: String, mode: mode_t,
                                     uid: uid_t, gid: gid_t) throws {
         let parent = (path as NSString).deletingLastPathComponent
@@ -93,6 +118,7 @@ public enum EngineInstallTransaction {
         }
         guard rename(temp, path) == 0 else { throw fail("atomic replacement failed: \(path)") }
         renamed = true
+        try syncDirectory(parent)
         guard sha256Hex(try regular(path)) == sha256Hex(data) else { throw fail("installed file hash mismatch: \(path)") }
     }
 
@@ -112,17 +138,91 @@ public enum EngineInstallTransaction {
                 try writeAtomic(bytes, to: file.path, mode: file.mode, uid: file.uid, gid: file.gid)
             } else if unlink(file.path) != 0 && errno != ENOENT {
                 throw fail("could not remove newly installed file during rollback: \(file.path)")
+            } else {
+                try syncDirectory((file.path as NSString).deletingLastPathComponent)
             }
         }
     }
 
+    private static func allowedPaths(_ paths: Paths) -> Set<String> {
+        Set(paths.files.values).union([paths.license, paths.config,
+                                       paths.receiptDirectory + "/dynject-engine.json",
+                                       paths.receiptDirectory + "/dynject-engine.json.sig"])
+    }
+
+    private static func journal(_ saved: [Saved], configSHA256: String?, wasMissing: Bool, phase: String) -> Journal {
+        Journal(phase: phase, entries: saved.map {
+            Journal.Entry(path: $0.path, existed: $0.data != nil, sha256: $0.data.map(sha256Hex),
+                          mode: UInt16($0.mode), uid: $0.uid, gid: $0.gid)
+        }, configSHA256: configSHA256, wasMissing: wasMissing)
+    }
+
+    private static func writeJournal(_ journal: Journal, backup: String, owner: uid_t, group: gid_t) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try writeAtomic(encoder.encode(journal), to: backup + "/index.json", mode: 0o600, uid: owner, gid: group)
+        try syncDirectory(backup)
+    }
+
+    /// Restores any transaction left pending by a killed process or power loss. The caller holds the install lock.
+    /// Backup paths are checked against the internal destination allowlist before a file is touched.
+    public static func recoverPending(paths: Paths, publicKey: Data,
+                                      restartAndCheck: (String, String?, Bool) throws -> Void) throws -> [String] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: paths.backupDirectory) else { return [] }
+        try safeDirectory(paths.backupDirectory, owner: getuid())
+        var recovered: [String] = []
+        for name in try fm.contentsOfDirectory(atPath: paths.backupDirectory).sorted() {
+            guard UUID(uuidString: name) != nil else { throw fail("unexpected backup directory entry: \(name)") }
+            let backup = paths.backupDirectory + "/" + name
+            try safeDirectory(backup, owner: getuid())
+            let indexPath = backup + "/index.json"
+            guard fm.fileExists(atPath: indexPath) else { continue } // backup was incomplete before any installed write
+            let index = try JSONDecoder().decode(Journal.self, from: regular(indexPath, limit: 64 * 1024))
+            guard index.formatVersion == 1, ["pending", "committed", "rolledBack"].contains(index.phase),
+                  (7...8).contains(index.entries.count),
+                  Set(index.entries.map(\.path)).count == index.entries.count,
+                  Set(index.entries.map(\.path)).isSubset(of: allowedPaths(paths)),
+                  Set(index.entries.map(\.path)).isSuperset(of: Set(paths.files.values)) else {
+                throw fail("invalid recovery journal: \(backup)")
+            }
+            guard index.phase == "pending" else { continue }
+            let manifestData = try regular(backup + "/candidate-manifest.json", limit: EngineRelease.maxManifest)
+            let signature = try regular(backup + "/candidate-manifest.sig", limit: 64)
+            let manifest = try EngineRelease.verifyManifest(manifestData, signature: signature, publicKey: publicKey)
+            let helper = backup + "/candidate-amfid_state"
+            guard sha256Hex(try regular(helper)) == manifest.files["amfid_state"] else { throw fail("recovery helper hash mismatch") }
+            var saved: [Saved] = []
+            for (number, entry) in index.entries.enumerated() {
+                let bytes: Data?
+                if entry.existed {
+                    let copy = try regular(backup + "/\(number)")
+                    guard sha256Hex(copy) == entry.sha256 else { throw fail("backup copy hash mismatch") }
+                    bytes = copy
+                } else {
+                    guard entry.sha256 == nil else { throw fail("invalid absent-file journal entry") }
+                    bytes = nil
+                }
+                saved.append(Saved(path: entry.path, data: bytes, mode: mode_t(entry.mode), uid: entry.uid, gid: entry.gid))
+            }
+            try restore(saved)
+            try restartAndCheck(helper, index.configSHA256, index.wasMissing)
+            var finished = index
+            finished.phase = "rolledBack"
+            try writeJournal(finished, backup: backup, owner: getuid(), group: getgid())
+            recovered.append(backup)
+        }
+        return recovered
+    }
+
     /// `preflight` checks the extracted Mach-O signatures, entitlements, and plist.
-    /// `restartAndCheck` receives the verified root-owned extracted folder, restarts the daemon,
-    /// and proves health; it runs again after rollback (which may remove a newly added helper).
+    /// `restartAndCheck` receives a verified helper path, the old config hash, and whether the
+    /// previous installation was missing. It runs after commit and rollback.
     public static func apply(packageDirectory: String, paths: Paths, publicKey: Data,
                              allowMigration: Bool, workbenchVersion: SemanticVersion,
                              preflight: (String) throws -> Void,
-                             restartAndCheck: (String) throws -> Void) throws -> Result {
+                             restartAndCheck: (String, String?, Bool) throws -> Void,
+                             interruptAfterWrite: ((Int) throws -> Void)? = nil) throws -> Result {
         let fm = FileManager.default
         let owner = getuid(), group = getgid()
         try safeDirectory(paths.stagingDirectory, owner: owner)
@@ -181,6 +281,7 @@ public enum EngineInstallTransaction {
         try safeDirectory(paths.backupDirectory, owner: owner)
         let backup = paths.backupDirectory + "/" + UUID().uuidString
         guard mkdir(backup, 0o700) == 0 else { throw fail("cannot create backup directory") }
+        try syncDirectory(paths.backupDirectory)
         var saved: [Saved] = []
         for (index, entry) in incoming.enumerated() {
             let original = try snapshot(entry.0)
@@ -192,19 +293,37 @@ public enum EngineInstallTransaction {
             }
         }
 
+        let helper = backup + "/candidate-amfid_state"
+        let helperData = try regular(folder + "/amfid_state")
+        guard sha256Hex(helperData) == manifest.files["amfid_state"] else { throw fail("recovery helper changed") }
+        try writeAtomic(helperData, to: helper, mode: 0o700, uid: owner, gid: group)
+        try writeAtomic(manifestData, to: backup + "/candidate-manifest.json", mode: 0o600, uid: owner, gid: group)
+        try writeAtomic(signature, to: backup + "/candidate-manifest.sig", mode: 0o600, uid: owner, gid: group)
+        var index = journal(saved, configSHA256: configBefore, wasMissing: installed.state == .missing, phase: "pending")
+        try writeJournal(index, backup: backup, owner: owner, group: group)
+
         do {
-            for (path, bytes, mode) in incoming { try writeAtomic(bytes, to: path, mode: mode, uid: owner, gid: group) }
+            for (number, entry) in incoming.enumerated() {
+                try writeAtomic(entry.1, to: entry.0, mode: entry.2, uid: owner, gid: group)
+                try interruptAfterWrite?(number + 1)
+            }
             guard (try snapshot(paths.config)).data.map(sha256Hex) == (configBefore ?? manifest.files["dynjectd.conf.example"]) else {
                 throw fail("live config hash changed unexpectedly")
             }
-            try restartAndCheck(folder)
+            try restartAndCheck(helper, configBefore, installed.state == .missing)
+            index.phase = "committed"
+            try writeJournal(index, backup: backup, owner: owner, group: group)
             return Result(version: manifest.version, before: installed.state, backupDirectory: backup,
                           configSHA256: configBefore ?? manifest.files["dynjectd.conf.example"]!)
+        } catch is SimulatedInterruption {
+            throw SimulatedInterruption()
         } catch {
             let original = error
             do {
                 try restore(saved)
-                try restartAndCheck(folder)
+                try restartAndCheck(helper, configBefore, installed.state == .missing)
+                index.phase = "rolledBack"
+                try writeJournal(index, backup: backup, owner: owner, group: group)
             } catch {
                 throw fail("install failed (\(original.localizedDescription)); rollback also failed (\(error.localizedDescription)); backup: \(backup)")
             }

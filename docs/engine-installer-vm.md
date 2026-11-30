@@ -26,14 +26,19 @@ results are under `dynject-fork/tools/vm/.local/results/20261129-234039/`.
 the disposable VM was stopped afterward. read-only hashes confirmed the host
 daemon, loader, launch daemon plist and config were unchanged.
 
-audit: the separate root executable and fixed-path transaction are the right
-direction. the current implementation is **not ready for host use**. a kill or
-power loss between file renames could leave a partial installation; the backup
-folder has numbered files but no durable recovery index or automatic resume.
-the executable itself currently runs from the VM user's package directory and
-has only a VM guard, not a host authorization flow. the guest baseline's daemon
-and loader bytes matched the candidate, so the live run proved receipt and
-helper installation plus rollback mechanics; a sandbox test used different
-daemon bytes and proved rollback of those bytes. before host use, add a
-recoverable journal, root-owned helper deployment and one-shot administrator
-authorization, then repeat the VM test with a genuinely changed engine binary.
+the next revision adds a root-owned, synced `index.json` transaction journal.
+it records the original file hashes, ownership and modes, plus signed candidate
+metadata and a verified `amfid_state` helper. startup scans pending journals
+under the install lock and restores every saved file before accepting another
+install. `--recover` runs that scan alone. the VM harness also calls
+`--crash-after-write`, which exits after the second installed file write, then
+checks that `--recover` restores the old hashes and daemon health. it changes
+the disposable baseline daemon's ad hoc signing identifier so the candidate
+really replaces different daemon bytes.
+
+audit: the journal closes the process-kill gap exercised by the sandbox and VM
+tests. this remains **VM only**. a physical power-loss test has not been run;
+root-owned helper deployment and one-shot administrator authorization are still
+required before a host-facing installer is enabled. the VM's changed daemon is
+the same code with a different signature identifier, so this does not prove
+behavioral compatibility with an older engine release.

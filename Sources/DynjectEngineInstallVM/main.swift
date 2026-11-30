@@ -109,31 +109,36 @@ func restartAndCheck(configBefore: String?, wasMissing: Bool, verifiedHelper: St
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-guard (args.count == 2 || args.count == 3), args[1] == "--migrate",
-      args.count == 2 || args[2] == "--fail-after-restart" else {
-    refuse("usage: DynjectEngineInstallVM /absolute/assets-directory --migrate [--fail-after-restart]")
+let recoveryOnly = args == ["--recover"]
+guard recoveryOnly || ((args.count == 2 || args.count == 3) && args[1] == "--migrate" &&
+                       (args.count == 2 || ["--fail-after-restart", "--crash-after-write"].contains(args[2]))) else {
+    refuse("usage: DynjectEngineInstallVM /absolute/assets-directory --migrate [--fail-after-restart|--crash-after-write] | --recover")
 }
-guard args[0].hasPrefix("/"), getuid() == 0 else { refuse("absolute assets directory and root are required") }
+guard getuid() == 0, recoveryOnly || args[0].hasPrefix("/") else { refuse("absolute assets directory and root are required") }
 guard (try? command("/bin/hostname", [])) == "Dynject-Test.local",
       (try? EngineRelease.currentBuild()) == "26B131" else { refuse("this executable runs only in Dynject Test on build 26B131") }
 let lock = open("/private/var/run/dynject-engine-install.lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
 guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { refuse("another engine installation is running") }
 guard let key = EngineRelease.pinnedPublicKey,
       let version = SemanticVersion(WorkbenchInfo.version) else { refuse("release key or Workbench version is unavailable") }
-let before = EngineRelease.inspectInstallation(publicKey: key)
-let configBefore = FileManager.default.contents(atPath: "/opt/dynject/etc/dynjectd.conf").map(sha256Hex)
 var healthRuns = 0
 do {
+    let recovered = try EngineInstallTransaction.recoverPending(paths: .init(), publicKey: key) { helper, config, missing in
+        try restartAndCheck(configBefore: config, wasMissing: missing, verifiedHelper: helper)
+    }
+    for backup in recovered { print("RECOVERED: \(backup)") }
+    if recoveryOnly { print("OK: recovery scan complete"); exit(0) }
     let result = try EngineInstallTransaction.apply(packageDirectory: args[0], paths: .init(), publicKey: key,
                                                      allowMigration: true, workbenchVersion: version,
                                                      preflight: preflight,
-                                                     restartAndCheck: { verifiedFolder in
-        try restartAndCheck(configBefore: configBefore, wasMissing: before.state == .missing,
-                            verifiedHelper: verifiedFolder + "/amfid_state")
+                                                     restartAndCheck: { helper, config, missing in
+        try restartAndCheck(configBefore: config, wasMissing: missing, verifiedHelper: helper)
         healthRuns += 1
         if args.count == 3 && healthRuns == 1 {
-            throw EngineRelease.Failure.refused("VM-injected post-restart failure")
+            if args[2] == "--fail-after-restart" { throw EngineRelease.Failure.refused("VM-injected post-restart failure") }
         }
+    }, interruptAfterWrite: { number in
+        if args.count == 3 && args[2] == "--crash-after-write" && number == 2 { _exit(73) }
     })
     print("OK: VM engine \(result.version), previous state \(result.before.rawValue), config SHA-256 \(result.configSHA256), backup \(result.backupDirectory)")
 } catch { refuse(error.localizedDescription) }

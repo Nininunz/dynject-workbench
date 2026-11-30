@@ -187,7 +187,7 @@ final class EngineReleaseTests: XCTestCase {
                                                        allowMigration: false, workbenchVersion: SemanticVersion("0.1.17")!,
                                                        preflight: { folder in
             XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/dynjectd"))
-        }, restartAndCheck: { _ in })
+        }, restartAndCheck: { _, _, _ in })
         XCTAssertEqual(fresh.before, .missing)
         XCTAssertEqual(EngineRelease.inspectInstallation(publicKey: key.publicKey.rawRepresentation,
                                                          paths: paths.files, receiptDirectory: paths.receiptDirectory,
@@ -200,7 +200,7 @@ final class EngineReleaseTests: XCTestCase {
                                                                   publicKey: key.publicKey.rawRepresentation,
                                                                   allowMigration: false,
                                                                   workbenchVersion: SemanticVersion("0.1.17")!,
-                                                                  preflight: { _ in }, restartAndCheck: { _ in
+                                                                  preflight: { _ in }, restartAndCheck: { _, _, _ in
             restarts += 1
             if restarts == 1 { throw EngineRelease.Failure.refused("injected health failure") }
         }))
@@ -211,5 +211,30 @@ final class EngineReleaseTests: XCTestCase {
         XCTAssertEqual(EngineRelease.inspectInstallation(publicKey: key.publicKey.rawRepresentation,
                                                          paths: paths.files, receiptDirectory: paths.receiptDirectory,
                                                          configPath: paths.config).state, .managed)
+
+        XCTAssertThrowsError(try EngineInstallTransaction.apply(packageDirectory: second, paths: paths,
+                                                                  publicKey: key.publicKey.rawRepresentation,
+                                                                  allowMigration: false,
+                                                                  workbenchVersion: SemanticVersion("0.1.17")!,
+                                                                  preflight: { _ in }, restartAndCheck: { _, _, _ in },
+                                                                  interruptAfterWrite: { number in
+            if number == 2 { throw EngineInstallTransaction.SimulatedInterruption() }
+        }))
+        XCTAssertNotEqual(try Data(contentsOf: URL(fileURLWithPath: paths.files["dynjectd"]!)), originalDaemon)
+        var recoveryChecks = 0
+        let recovered = try EngineInstallTransaction.recoverPending(paths: paths, publicKey: key.publicKey.rawRepresentation) {
+            _, config, missing in
+            XCTAssertEqual(config, sha256Hex(originalConfig))
+            XCTAssertTrue(missing == false)
+            recoveryChecks += 1
+        }
+        XCTAssertEqual(recovered.count, 1)
+        XCTAssertEqual(recoveryChecks, 1)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.files["dynjectd"]!)), originalDaemon)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.config)), originalConfig)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.receiptDirectory + "/dynject-engine.json")), originalReceipt)
+        XCTAssertTrue(try EngineInstallTransaction.recoverPending(paths: paths, publicKey: key.publicKey.rawRepresentation) {
+            _, _, _ in XCTFail("completed recovery must not run again")
+        }.isEmpty)
     }
 }
