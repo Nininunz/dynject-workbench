@@ -49,3 +49,12 @@ fault flags, then installed the signed candidate after the guest's explicit
 `--migrate` invocation. the test restored old bytes after a simulated crash,
 preserved config and tweaks, and ended with one daemon and `amfid ORIGINAL`.
 host daemon, loader, plist and config hashes were unchanged.
+
+the release-mode host helper was then used for a second full disposable run,
+which reached `DONE` on 2026-11-30. logs are under
+`dynject-fork/tools/vm/.local/results/20261130-002625/`. its deployed SHA-256
+was `ce9bec77ae055c4dcfd58d474c1fbce7bf6fd85bcc386a4fc1b97f608a86ded7`,
+the same as the locally prepared release artifact. the wrong hash failed,
+recovery returned to the exact old engine hashes, and the final signed receipt
+was managed. host engine hashes remained unchanged. this verifies the helper
+itself in the guest; it does not authorize installing the helper on the Mac.
