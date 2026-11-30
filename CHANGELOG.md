@@ -4,8 +4,8 @@ changelog
 newest first. for testers; the commit log has the details.
 
 
-unreleased
-----------
+0.1.17 (2026-11-29)
+-------------------
 
 - an approval covers a tweak's own file, not other libraries it links. the engine now refuses an
   approved tweak that links anything outside the system (`@rpath/…`, `/usr/local/…`), and
