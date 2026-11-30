@@ -66,9 +66,13 @@ one Keychain-signed local archive from the producer passed Workbench's full
 read-only package verification and `dw engine plan`; altering its manifest
 failed signature verification. on the current host the plan reports `modified`:
 the daemon, loader and launch daemon plist exist, but `amfid_state` and a
-signed receipt do not. by the v1 rules that requires migration review. an
-encrypted Keychain backup and a staged release review are the next gates
-before an installer is designed.
+signed receipt do not. by the v1 rules that requires migration review. the
+repeatable staged review passed from clean engine and Workbench commits. a
+password-protected backup of the Keychain release key was created in Documents
+and checked for its v1 format and 0600 permissions. the backup tool decrypts
+the file immediately after writing to verify it matches the pinned public key.
+there is no Time Machine destination or external volume configured, so an
+off-Mac copy is still needed before publishing a release.
 
 ## audit of the contract before implementation
 
