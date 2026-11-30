@@ -155,6 +155,7 @@ final class WorkbenchModel {
     var uninstallReview: TweakUninstallReview?
     var approvalReview: TweakApprovalReview?
     var isInstallingTweak = false
+    var isDownloadingRepositoryPackage = false
     /// What the running dynjectd does with dylib-sha256 approvals (nil: it doesn't check them), read with the tweaks.
     var daemonApprovalMode: DaemonApprovalMode?
     /// Installed dylibs' SHA-256, keyed by path, reused while the file's (size, mtime, inode) stays the same.

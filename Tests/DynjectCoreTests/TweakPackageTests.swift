@@ -124,6 +124,57 @@ final class TweakPackageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: opened.stagingDirectory))
     }
 
+    func testRepositoryDownloadEntersPackageReviewAndRecordsOrigin() throws {
+        let path = try pack()
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        let source = try TweakSource.locate(src.path)
+        let packageURL = URL(string: "https://packages.example.org/mytweak.dwtweak")!
+        let repositoryURL = URL(string: "https://catalog.example.org/index.json")!
+        func entry(id: String = "local.mytweak", version: String? = nil, size: Int? = nil,
+                   sha: String? = nil, name: String? = nil) throws -> TweakRepository.Entry {
+            let package: [String: Any] = [
+                "identifier": id, "name": name ?? source.manifest.name,
+                "summary": source.manifest.summary ?? "", "version": version ?? source.manifest.version!,
+                "url": packageURL.absoluteString, "sha256": sha ?? DylibDigest.sha256Hex(bytes),
+                "size": size ?? bytes.count,
+            ]
+            let index = try JSONSerialization.data(withJSONObject: ["formatVersion": 1, "name": "test", "packages": [package]])
+            return try TweakRepository.parse(index).packages[0]
+        }
+        var downloadedFolder: URL?
+        let downloader: (URL, Int, URL) throws -> Void = { url, limit, output in
+            XCTAssertEqual(url, packageURL)
+            XCTAssertEqual(limit, bytes.count)
+            downloadedFolder = output.deletingLastPathComponent()
+            try bytes.write(to: output)
+        }
+        let reviewed = try TweakRepositoryPackage.open(entry(name: "different catalog name"), from: repositoryURL,
+                                                        stagingRoot: staging, downloader: downloader)
+        XCTAssertEqual(reviewed.source.manifest.id, "local.mytweak")
+        XCTAssertTrue(reviewed.warnings.contains("catalog name differs from package manifest"))
+        XCTAssertEqual(reviewed.package.info.whereFrom, [packageURL.absoluteString, repositoryURL.absoluteString])
+        XCTAssertEqual(reviewed.package.info.sha256, DylibDigest.sha256Hex(bytes))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: downloadedFolder!.path))
+        let installPlan = try plan(reviewed.package)
+        XCTAssertTrue(installPlan.summary.contains("  downloaded from \(packageURL.absoluteString) with Dynject Workbench"))
+        let writer = ProtectedFileWriter(backups: BackupStore(root: root.appendingPathComponent("Backups")), executor: RecordingExecutor())
+        _ = try TweakInstaller.execute(installPlan, writer: writer, restarter: SimulatedRestarter())
+        let originPath = TweakOrigin.path(for: "local.mytweak", in: loc.manifestsDirectory)
+        XCTAssertEqual(TweakOrigin.load(originPath)?.whereFrom, [packageURL.absoluteString, repositoryURL.absoluteString])
+        reviewed.package.remove()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: reviewed.package.stagingDirectory))
+        XCTAssertThrowsError(try TweakRepositoryPackage.open(entry(size: bytes.count + 1), from: repositoryURL,
+                                                             stagingRoot: staging, downloader: { _, _, output in try bytes.write(to: output) }))
+        XCTAssertThrowsError(try TweakRepositoryPackage.open(entry(sha: String(repeating: "b", count: 64)), from: repositoryURL,
+                                                             stagingRoot: staging, downloader: downloader))
+        XCTAssertThrowsError(try TweakRepositoryPackage.open(entry(id: "org.example.other"), from: repositoryURL,
+                                                             stagingRoot: staging, downloader: downloader))
+        XCTAssertThrowsError(try TweakRepositoryPackage.open(entry(version: "9.0.0"), from: repositoryURL,
+                                                             stagingRoot: staging, downloader: downloader))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: downloadedFolder!.path))
+        XCTAssertTrue((try? FileManager.default.contentsOfDirectory(atPath: staging))?.isEmpty == true)
+    }
+
     func testPackRefusesWhatAPackageNeeds() throws {
         try FakeMachO.make([FakeMachO.x86_64, FakeMachO.arm64]).write(to: src.appendingPathComponent("build/libMyTweak.dylib"))
         XCTAssertThrowsError(try pack()) { XCTAssertTrue($0.localizedDescription.contains("arm64e"), $0.localizedDescription) }

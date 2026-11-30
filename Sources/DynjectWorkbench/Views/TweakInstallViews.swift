@@ -19,6 +19,14 @@ struct InstallTweakSheet: View {
             }
             Text(review.package != nil ? review.path : review.source?.manifestPath ?? review.path)
                 .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            if let catalog = review.catalogSourceURL {
+                Text("Catalog (unverified): \(catalog.absoluteString)")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            ForEach(review.catalogWarnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).font(.callout)
+            }
 
             if review.source != nil {
                 GroupBox("Enable for") {

@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- a selected repository package can be downloaded into the normal tweak
+  install review after exact size, SHA-256, identifier, and version checks.
+  the review shows catalog differences and records the two source URLs.
 - `dw repo add`, `list`, `check`, `prerelease`, and `remove` manage saved HTTPS
   catalog URLs. explicit checks show unverified update candidates; failed
   fetches retain the last good snapshot. no package download or install occurs.

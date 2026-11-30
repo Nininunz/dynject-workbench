@@ -1,13 +1,14 @@
 # Tweak packages
 
-Status, 2026-11-25: milestones 1 to 3 are done. `dw tweak pack`, and `dw tweak install <file.dwtweak>` with the
+Status, 2026-11-30: milestones 1 to 3 are done. `dw tweak pack`, and `dw tweak install <file.dwtweak>` with the
 checks, the review section, the two refusals and the origin file; Workbench's Install Tweak… takes a package. In the
 VM, a package marked as downloaded installed and loaded (no quarantine on the installed dylib, in audit and enforce
 mode), its origin showed in `dw tweak list`, and an update signed by someone else was refused. Double-click and
 drag-and-drop are built too (Workbench owns the `.dwtweak` type). A proposed
 repository contract is in [tweak-repositories.md](tweak-repositories.md);
-the read-only repository parser and CLI preview are built; subscriptions,
-downloads, and update checks are not built yet. It builds on
+the repository parser, subscriptions, update checks, and checked package
+download into the existing review are built. the app's repository browser
+is the next milestone. It builds on
 [install approval](install-approval.md).
 
 ## Why

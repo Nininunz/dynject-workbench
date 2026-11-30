@@ -1,8 +1,8 @@
 # tweak repositories (v1 contract)
 
-status: the contract, bounded parser, preview, and explicit CLI subscriptions
-and update checks are built. Workbench does not yet download repository
-packages or show repositories in the app. this is separate from the
+status: the contract, parser, subscriptions, and a checked repository-package
+download into the existing install review are built. Workbench does not yet
+show repositories in the app. this is separate from the
 first-party signed engine release feed in [engine-updates.md](engine-updates.md).
 
 ## purpose and trust
@@ -98,8 +98,8 @@ design, not a quiet extension of this format.
    downloads no package.
 3. done: user-managed subscriptions and read-only update listing, including
    last successful fetch time, errors, and prerelease choice.
-4. package download into the existing review, with exact size and hash checks,
-   identity matching, origin recording, and cancel cleanup.
+4. done: package download into the existing review, with exact size and hash
+   checks, identity matching, origin recording, and cancel cleanup.
 5. Workbench UI for adding repositories, browsing candidates, and reviewing
    updates. audit each boundary before enabling the next one.
 
@@ -136,8 +136,7 @@ the duplicate-key scanner currently duplicates the engine release parser's
 small scanner. sharing it would touch the already released engine verifier;
 the isolated copy keeps this repository milestone reviewable. a later
 refactor should preserve both sets of malformed-JSON tests. the index remains
-untrusted even when it parses successfully. the next milestone should keep
-subscriptions and update listing read-only.
+untrusted even when it parses successfully.
 
 ## subscriptions and update checks
 
@@ -165,13 +164,35 @@ remain separate claims, so the CLI prints each source URL and never selects a
 package for installation. concurrent CLI writes to the same subscription file
 are not coordinated yet; the app UI milestone should use one store owner.
 
+## package download audit
+
+`TweakRepositoryPackage.open` takes a selected index entry, downloads only its
+HTTPS package URL into a private temporary folder, requires an HTTP 200
+response with no redirect, and checks exact compressed size and SHA-256 before
+opening it as a `.dwtweak`. the temporary download is removed as soon as the
+checked package has been extracted to the normal review staging folder. the
+package manifest must repeat the listed identifier and version. differences
+in catalog name or summary appear in the install sheet as warnings; the sheet
+shows both the package URL and catalog URL. the package's origin records both
+URLs. closing the sheet or finishing the install removes the extracted staging
+folder. `beginRepositoryInstall` resolves a selected entry from a saved index
+and enters the normal plan, including its apply-command and signer-change
+refusals. the repository cannot set either override. no repository browser or
+background package download runs yet. the model allows only one download at a
+time, and a completed download is discarded if another review opened while it
+was in flight. the package tests cover accepted bytes, wrong size or hash,
+identifier or version mismatch, origin recording in a fixture install, and
+temporary-folder cleanup.
+the full Swift suite passed (402 tests, 1 skipped), and the release app bundle
+built with its ad-hoc signature verified. this milestone did not install that
+bundle or download a live third-party package.
+
 post-commit review removed index redirects. static indexes can be served from
 their direct URL, and a redirect from an added repository could otherwise send
-future automatic refreshes to an unrelated HTTPS host. package assets may need
-bounded HTTPS redirects later, but that decision belongs to their download
-milestone.
+future automatic refreshes to an unrelated HTTPS host. package assets also
+refuse redirects; both fetches require an HTTP 200 response.
 
-the four targeted repository tests and the full Swift suite passed (399 tests,
+at milestone 2, the four targeted repository tests and the full Swift suite passed (399 tests,
 one skipped) with normal macOS access. the first full run under restricted
 filesystem access failed in unrelated preferences, signing, and temporary-file
 tests; the same suite passed when those macOS facilities were available.

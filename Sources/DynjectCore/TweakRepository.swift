@@ -206,10 +206,10 @@ public enum TweakRepository {
             "--max-redirs", "0", "--connect-timeout", "15",
             "--max-time", "25", "--max-filesize", String(limit),
             "--user-agent", "dynject-workbench/\(WorkbenchInfo.version)",
-            "--header", "Accept: application/json", "--output", output.path,
+            "--header", "Accept: application/json", "--write-out", "%{http_code}", "--output", output.path,
             url.absoluteString,
         ])
-        guard result.status == 0,
+        guard result.status == 0, result.stdout == "200",
               let size = (try? fm.attributesOfItem(atPath: output.path)[.size]) as? NSNumber,
               size.intValue <= limit else { throw refuse("HTTPS index fetch failed or exceeded 1 MiB") }
         return try Data(contentsOf: output)

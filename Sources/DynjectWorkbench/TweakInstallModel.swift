@@ -13,6 +13,8 @@ struct TweakInstallReview: Identifiable {
     var force = false
     /// A .dwtweak, unpacked into its staging folder (docs/packages.md); removed when the sheet closes.
     var package: OpenedTweakPackage?
+    var catalogSourceURL: URL?
+    var catalogWarnings: [String] = []
     /// A package's applyCommand, and a signer other than the installed build's (explicit checkboxes).
     var allowApplyCommand = false
     var allowSignerChange = false
@@ -100,6 +102,49 @@ extension WorkbenchModel {
         }
         installReview = review
         replanInstall()
+    }
+
+    /// An explicit catalog selection enters the same package sheet and plan as a local .dwtweak.
+    func beginRepositoryInstall(repositoryURL: URL, identifier: String, version: SemanticVersion) async {
+        section = .tweaks
+        if let blocker = installBlocker {
+            banner = Banner(kind: .warning, title: "Can't review repository package now", detail: blocker)
+            return
+        }
+        guard installReview == nil, uninstallReview == nil, approvalReview == nil,
+              !isInstallingTweak, !isDownloadingRepositoryPackage else {
+            banner = Banner(kind: .warning, title: "Finish the open review first", detail: nil)
+            return
+        }
+        do {
+            let store = try TweakRepositorySubscriptions()
+            guard let subscription = store.subscriptions.first(where: { $0.url == repositoryURL }),
+                  let entry = subscription.index?.packages.first(where: {
+                      $0.identifier == identifier && $0.version == version
+                  }), subscription.includePrereleases || !entry.version.isPrerelease else {
+                banner = Banner(kind: .warning, title: "Package isn't in a saved repository snapshot", detail: nil)
+                return
+            }
+            isDownloadingRepositoryPackage = true
+            defer { isDownloadingRepositoryPackage = false }
+            let task = Task.detached(priority: .userInitiated) {
+                try TweakRepositoryPackage.open(entry, from: repositoryURL)
+            }
+            let opened = try await task.value
+            guard !Task.isCancelled, installReview == nil, uninstallReview == nil, approvalReview == nil else {
+                opened.package.remove()
+                return
+            }
+            var review = TweakInstallReview(path: entry.url.absoluteString)
+            review.package = opened.package
+            review.source = opened.source
+            review.catalogSourceURL = repositoryURL
+            review.catalogWarnings = opened.warnings
+            installReview = review
+            replanInstall()
+        } catch {
+            banner = Banner(kind: .error, title: "Couldn't review repository package", detail: error.localizedDescription)
+        }
     }
 
     func replanInstall() {
