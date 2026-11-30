@@ -21,9 +21,10 @@ two installations in a disposable guest. the first injects a health failure
 after restart; the test confirms the old engine file hashes, config hash and
 tweak hashes were restored. the second installs successfully and `dw engine
 status` reports `managed`. the test also checks one daemon and `amfid ORIGINAL`.
-the 2026-11-29 run ended `DONE`; its local results are under
-`dynject-fork/tools/vm/.local/results/20261129-233722/`. the disposable VM was
-stopped afterward. no host engine files were changed.
+the committed harness was rerun on 2026-11-29 and ended `DONE`; its local
+results are under `dynject-fork/tools/vm/.local/results/20261129-234039/`.
+the disposable VM was stopped afterward. read-only hashes confirmed the host
+daemon, loader, launch daemon plist and config were unchanged.
 
 audit: the separate root executable and fixed-path transaction are the right
 direction. the current implementation is **not ready for host use**. a kill or
