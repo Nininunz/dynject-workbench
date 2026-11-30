@@ -3,9 +3,25 @@ import DynjectCore
 import Foundation
 
 // Deliberately VM-only. A separate audit is required before any host-facing installer exists.
+let installedHelper = "/Library/PrivilegedHelperTools/com.dynject.engine-install-vm"
 func refuse(_ message: String) -> Never {
     FileHandle.standardError.write(Data("engine VM installer: \(message)\n".utf8))
     exit(1)
+}
+
+func checkProtectedExecutable() {
+    var size: UInt32 = 0
+    _ = _NSGetExecutablePath(nil, &size)
+    var buffer = [CChar](repeating: 0, count: Int(size))
+    guard _NSGetExecutablePath(&buffer, &size) == 0,
+          String(cString: buffer) == installedHelper else { refuse("must run from the installed root-owned helper path") }
+    for path in ["/Library", "/Library/PrivilegedHelperTools", installedHelper] {
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_uid == 0, (info.st_mode & 0o022) == 0,
+              (info.st_mode & S_IFMT) == (path == installedHelper ? S_IFREG : S_IFDIR) else {
+            refuse("helper path is not root-owned and protected: \(path)")
+        }
+    }
 }
 
 func command(_ executable: String, _ arguments: [String]) throws -> String {
@@ -115,6 +131,7 @@ guard recoveryOnly || ((args.count == 2 || args.count == 3) && args[1] == "--mig
     refuse("usage: DynjectEngineInstallVM /absolute/assets-directory --migrate [--fail-after-restart|--crash-after-write] | --recover")
 }
 guard getuid() == 0, recoveryOnly || args[0].hasPrefix("/") else { refuse("absolute assets directory and root are required") }
+checkProtectedExecutable()
 guard (try? command("/bin/hostname", [])) == "Dynject-Test.local",
       (try? EngineRelease.currentBuild()) == "26B131" else { refuse("this executable runs only in Dynject Test on build 26B131") }
 let lock = open("/private/var/run/dynject-engine-install.lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)

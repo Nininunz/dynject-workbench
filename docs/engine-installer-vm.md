@@ -48,3 +48,20 @@ root-owned helper deployment and one-shot administrator authorization are still
 required before a host-facing installer is enabled. the VM's changed daemon is
 the same code with a different signature identifier, so this does not prove
 behavioral compatibility with an older engine release.
+
+the next VM harness revision places the installer at the fixed path
+`/Library/PrivilegedHelperTools/com.dynject.engine-install-vm`, owned by
+root:wheel with mode 0700. the binary refuses to run from the user-writable
+test bundle and checks the owner, mode and type of every protected path
+component. the guest's `test` account runs a read-only plan first, then each
+install or recovery is a separate `sudo -n` invocation after `sudo -k`.
+this guest has passwordless sudo for repeatable tests; the harness checks the
+unprotected and unprivileged invocations fail. the root installer still copies
+and verifies the package independently.
+
+audit boundary: deployment in this harness starts in a root-run VM test script
+and uses its local checksum list. a host deployment must authenticate the
+Workbench build and install the helper through a reviewed administrator action.
+the VM's passwordless sudo proves per-command invocation and no persistent
+privileged service, but it does not prove a macOS password prompt or a host
+authorization flow. no host-facing command is enabled by this change.
