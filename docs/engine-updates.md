@@ -1,10 +1,12 @@
 # engine updates (milestones 1–3)
 
-status: the v1 contract and local release producer are built. Workbench now has
+status: the v1 contract and local release producer are built. Workbench source now has
 read-only signature, manifest, ZIP, and installed-receipt verification, plus
-`dw engine status`, `check`, and `plan`. no durable signing key exists yet, so
-the pinned public key is deliberately empty and these commands refuse to trust
-releases. tests inject a throwaway key. Workbench 0.1.17 still does not install
+`dw engine status`, `check`, and `plan`. the first-party release public key is
+pinned, with SHA-256 fingerprint
+`1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba`.
+its private half is in the owner's encrypted login Keychain, outside the repos.
+Workbench 0.1.17 still does not install
 or update an engine. the producer format is in
 `Nininunz/dynject/docs/engine-release-v1.md`.
 
@@ -22,9 +24,9 @@ the app uses its existing `SemanticVersion` parser for engine and minimum
 Workbench versions. candidate compatibility checks the exact macOS build and
 arm64e binary architecture. `dw doctor` can keep its current stock/revised
 engine behavior check; release identity comes from the signed installed receipt
-and actual file hashes, not the log. the current installation has no receipt,
-so the first plan must call it `unmanaged` and show the current binary and
-config hashes before asking to replace anything.
+and actual file hashes, not the log. the current installation has no receipt
+or `amfid_state`, so the first plan calls it `modified` under v1's
+missing-component rule and shows the current binary and config hashes.
 
 the read-only commands for milestone 3 are `dw engine check` (fetch and
 verify release metadata), `dw engine status` (verify the installed receipt),
@@ -58,10 +60,15 @@ platform and Workbench compatibility, archive hash and strict ZIP records, and
 every extracted file hash. installed identity comes from a signed receipt and
 four installed file hashes. tests use a throwaway key and temporary paths;
 they cover tampering, duplicate keys, bad ZIP headers, extra entries, release
-selection, and all installed-state transitions. the CLI refuses all three
-commands until a durable public key is pinned. no production release exists to
-exercise live GitHub discovery yet. pinning that key and testing a real release
-are the next gate before an installer is designed.
+selection, and all installed-state transitions. the first-party public key is
+now pinned. no production release exists to exercise live GitHub discovery yet.
+one Keychain-signed local archive from the producer passed Workbench's full
+read-only package verification and `dw engine plan`; altering its manifest
+failed signature verification. on the current host the plan reports `modified`:
+the daemon, loader and launch daemon plist exist, but `amfid_state` and a
+signed receipt do not. by the v1 rules that requires migration review. an
+encrypted Keychain backup and a staged release review are the next gates
+before an installer is designed.
 
 ## audit of the contract before implementation
 
@@ -81,15 +88,15 @@ are the next gate before an installer is designed.
 - a pinned engine key protects the update package from a compromised download
   location, not from a compromised Workbench build. distributing an authenticated
   Workbench build is a separate release requirement.
-- the current custom engine is `unmanaged` by this definition. its first
-  managed update is a migration, with the same backup and rollback gate as an
-  ordinary upgrade.
+- the current custom engine is `modified` by this definition because the new
+  `amfid_state` component and receipt are absent. its first managed update is
+  a migration, with the same backup and rollback gate as an ordinary upgrade.
 
 alternatives considered for this first-party, user-approved updater:
 
 - GitHub HTTPS and a checksum file alone are simpler, but a compromised release
-  account could change both the archive and its checksum. the offline release
-  key makes that change fail verification.
+  account could change both the archive and its checksum. the separate Keychain
+  signing key makes that change fail verification unless the signing Mac is also compromised.
 - a complete TUF repository protects against freeze attacks and supports key
   rotation, but also needs maintained root, timestamp, snapshot and targets
   metadata. that is useful for unattended updates or many publishers; it would

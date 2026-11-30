@@ -6,6 +6,12 @@ import XCTest
 final class EngineReleaseTests: XCTestCase {
     private let key = Curve25519.Signing.PrivateKey()
 
+    func testPinnedProductionKeyFingerprint() throws {
+        let pinned = try XCTUnwrap(EngineRelease.pinnedPublicKey)
+        XCTAssertEqual(pinned.count, 32)
+        XCTAssertEqual(sha256Hex(pinned), "1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba")
+    }
+
     private func fixture(version: String = "0.1.0-alpha.1") throws -> (Data, Data, Data) {
         var zip = ZipBuilder()
         var hashes: [String: String] = [:]
@@ -137,5 +143,23 @@ final class EngineReleaseTests: XCTestCase {
                                                      workbenchVersion: SemanticVersion("0.1.17"), fetcher: transport)
         XCTAssertEqual(found.candidate?.version.description, "0.1.0-alpha.1")
         XCTAssertEqual(found.rejectedReleases, 1)
+    }
+
+    /// Optional cross-repo test with assets from dynject-fork/tools/release/build.sh.
+    func testProducerAssetsWhenProvided() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let directory = env["DY_ENGINE_TEST_ASSETS"],
+              let keyPath = env["DY_ENGINE_TEST_PUBLIC_KEY"] else {
+            throw XCTSkip("set DY_ENGINE_TEST_ASSETS and DY_ENGINE_TEST_PUBLIC_KEY for the producer integration test")
+        }
+        let key = try Data(contentsOf: URL(fileURLWithPath: keyPath))
+        let package = try EngineRelease.verifyLocalPackage(at: directory, publicKey: key)
+        if let expected = env["DY_ENGINE_TEST_SOURCE_COMMIT"] {
+            XCTAssertEqual(package.manifest.sourceCommit, expected)
+        }
+        let installed = EngineRelease.Installation(state: .missing, version: nil, hashes: [:],
+                                                   configSHA256: nil, detail: "test fixture")
+        XCTAssertTrue(try EngineRelease.plan(package, installation: installed, currentBuild: "26B131",
+                                              workbenchVersion: SemanticVersion("0.1.17")!).contains("fresh install"))
     }
 }

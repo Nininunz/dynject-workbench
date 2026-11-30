@@ -16,9 +16,10 @@ public enum EngineRelease {
     public static let maxArchive = 64 * 1024 * 1024
     public static let maxUnpacked: UInt64 = 128 * 1024 * 1024
 
-    /// Set only when the durable release key has been created and its public half reviewed.
+    /// First-party release key; SHA-256 of these raw bytes is
+    /// 1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba.
     /// No CLI flag, downloaded field, or environment variable may replace this key.
-    public static let pinnedPublicKey: Data? = nil
+    public static let pinnedPublicKey: Data? = Data(base64Encoded: "DO8rcTf/0LTTh6IyIv75LfTRA6EQ3zge1vILhY603kk=")
 
     public struct Manifest: Equatable, Sendable {
         public var version: SemanticVersion
