@@ -6,6 +6,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 commit=$(git -C "$root" rev-parse --short=12 HEAD)
 out="$root/build/engine-installer/$commit"
 mkdir -p "$out"
+cache="$root/build/engine-installer/.swift-cache"
+mkdir -p "$cache"
+export CLANG_MODULE_CACHE_PATH="$cache" SWIFT_MODULE_CACHE_PATH="$cache"
 swift build --package-path "$root" --disable-sandbox --configuration release --product DynjectEngineInstall
 cp "$root/.build/release/DynjectEngineInstall" "$out/DynjectEngineInstall"
 codesign --verify --strict "$out/DynjectEngineInstall"

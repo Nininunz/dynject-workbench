@@ -40,3 +40,12 @@ Test` VM before any host use. the first live update still needs a separate
 review of the current host state, a signed candidate, rollback material, and
 explicit install authorization. the host bootstrap installs only the helper;
 it does not install an engine package.
+
+the first disposable run reached `DONE` on 2026-11-30; logs are under
+`dynject-fork/tools/vm/.local/results/20261130-002314/`. the production
+bootstrap rejected an incorrect digest and installed the exact reviewed host
+helper into the guest. that helper rejected an unreviewed migration and VM
+fault flags, then installed the signed candidate after the guest's explicit
+`--migrate` invocation. the test restored old bytes after a simulated crash,
+preserved config and tweaks, and ended with one daemon and `amfid ORIGINAL`.
+host daemon, loader, plist and config hashes were unchanged.
