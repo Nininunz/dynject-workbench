@@ -70,3 +70,12 @@ the same as the locally prepared release artifact. the wrong hash failed,
 recovery returned to the exact old engine hashes, and the final signed receipt
 was managed. host engine hashes remained unchanged. this verifies the helper
 itself in the guest; it does not authorize installing the helper on the Mac.
+
+the reviewed `dw` flow and both sides of the approval binding passed the
+disposable run on 2026-11-30 under
+`dynject-fork/tools/vm/.local/results/20261130-003839/`. `dw engine install`
+without `--yes` printed the exact manifest and current-state fingerprints and
+changed no files. the root helper refused a wrong manifest hash, a wrong
+current-state fingerprint, and migration without `--migrate`. the final signed
+install reached `managed`; crash recovery again restored the original engine
+hashes. the host helper remains absent and the host engine hashes are unchanged.
