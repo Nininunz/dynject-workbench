@@ -1,0 +1,120 @@
+# tweak repositories (v1 contract)
+
+status: contract only. Workbench does not yet subscribe to tweak repositories or
+check them for updates. this is separate from the first-party signed engine
+release feed in [engine-updates.md](engine-updates.md).
+
+## purpose and trust
+
+a repository is a user-added HTTPS URL for a small JSON index of `.dwtweak`
+files. it helps people find candidate packages and compare versions. Workbench
+does not ship with a third-party repository, install from an index without a
+review, or grant the index any authority over engine updates.
+
+the index is an untrusted claim by whoever controls its URL. its SHA-256 binds a
+download to those claimed bytes, but it does not prove who wrote the tweak or
+that the code is safe. the package's own manifest, dylib, architecture,
+signature, dependencies, install actions, and update signer are checked by the
+existing [package installer](packages.md). the user chooses the target apps
+and approves the normal install plan. an index cannot relax any package or
+engine rule.
+
+## index file
+
+the user supplies the full index URL, such as
+`https://example.org/dynject/index.json`. v1 has one exact UTF-8 JSON object:
+
+```json
+{
+  "formatVersion": 1,
+  "name": "example tweaks",
+  "packages": [
+    {
+      "identifier": "org.example.clock",
+      "name": "clock",
+      "summary": "a small clock tweak",
+      "version": "1.2.0",
+      "url": "https://example.org/dynject/org.example.clock-1.2.0.dwtweak",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "size": 12345
+    }
+  ]
+}
+```
+
+all shown fields are required; unknown fields and duplicate JSON keys fail.
+repository and package `name` and `summary` are unverified display text, not
+publisher identity. `identifier` follows the existing tweak manifest's
+letters, digits, dots and hyphens rule, starts with
+a letter or digit, and is at most 255 bytes. `version` uses Workbench's exact
+`MAJOR.MINOR.PATCH[-PRERELEASE]` parser. each `(identifier, version)` pair is
+unique within the index. the index is at most 1 MiB, contains at most 2,000
+package entries, and has no strings with control characters. names are at most
+120 UTF-8 bytes, summaries at most 500 bytes, and URLs at most 2,048 bytes.
+
+the index URL and each package `url` are absolute HTTPS URLs with no user
+information, query, or fragment. each package URL's path ends in `.dwtweak`.
+it may use a different host from the index, but the
+review shows both hosts. `sha256` is exactly 64 lowercase hex digits. `size`
+is the compressed byte count from 1 through 200 MiB. these fields limit the
+download and let Workbench reject a changed file before opening it. the index
+cannot specify a command, local path, target app, approval mode, signing key,
+or install option.
+
+## read and install flow
+
+1. fetch only a user-added index URL over HTTPS. limit redirects to HTTPS,
+   bound time and bytes, and refuse a failed or over-limit response. a failed
+   refresh leaves the last good snapshot visible with its fetch time and error.
+2. parse the complete index before showing any entry. show the repository URL
+   and display name as unverified claims; do not treat a catalog entry as an
+   installed tweak or as proof of an available update.
+3. for a chosen entry, download into a private temporary folder with the same
+   HTTPS, redirect, time and byte limits. verify exact size and SHA-256 before
+   calling `TweakPackage.open`. keep the original URL as origin information.
+4. require the package's parsed `identifier` and `version` to match the index
+   entry. warn if the package's name or summary differs from the catalog.
+   then show the existing package install review. preserve its signer
+   change and `applyCommand` refusals; the repository cannot set bypass flags.
+5. remove temporary files on cancel, failed verification, or completed install.
+   background refresh may report available versions but never downloads or
+   installs a tweak by itself.
+
+v1 has no index signing or automatic installation. HTTPS protects transport;
+the index URL and every package claim can still change under the repository
+operator. the package review is the trust decision. if unattended updates are
+ever considered, they need a separate authenticated publisher and freshness
+design, not a quiet extension of this format.
+
+## milestones
+
+1. this contract and a review against the existing package and install rules.
+2. bounded read-only index parser and fetcher, with local fixtures for bad
+   fields, duplicate keys, version ties, and changed responses. show a CLI
+   preview; do not save subscriptions or download packages yet.
+3. user-managed subscriptions and read-only update listing, including last
+   successful fetch time, errors, and prerelease choice.
+4. package download into the existing review, with exact size and hash checks,
+   identity matching, origin recording, and cancel cleanup.
+5. Workbench UI for adding repositories, browsing candidates, and reviewing
+   updates. audit each boundary before enabling the next one.
+
+## contract audit
+
+the existing `.dwtweak` installer already enforces archive layout, package
+metadata, dylib inspection, approval hashes, and signer-change review. v1
+should use that installer after a byte-for-byte download check instead of
+creating a second install path. the engine updater has a pinned first-party
+key and a fixed source; those rules do not transfer to third-party tweak
+repositories. keeping the index read-only and untrusted lets the package
+review remain the one install gate.
+
+a static JSON index is enough for browsing and can be hosted without a service
+or GitHub account. its repeated identifier, version, name and summary are needed
+to browse without first downloading every package; the install path must check
+those claims against the actual package. an index signature would require a
+key-enrollment and rotation policy before it could help users decide whom to
+trust. v1 avoids implying that a signed catalog makes tweak code safe. the
+tradeoff is that repository owners can change their listings; each install
+still requires a fresh byte check and human review. this contract should be
+revisited before background downloads or unattended installs are considered.
