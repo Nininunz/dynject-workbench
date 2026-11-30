@@ -4,6 +4,22 @@ changelog
 newest first. for testers; the commit log has the details.
 
 
+0.1.18 (2026-11-30, prepared locally)
+-------------------------------------
+
+- workbench's daemon page now shows whether the engine has a signed, matching
+  release receipt. it can review a local signed engine package or check the
+  first-party GitHub releases and download a compatible one for review.
+- an engine install needs a separate administrator action. workbench checks the
+  signed package and current engine again immediately before asking, and the
+  fixed root helper repeats those checks, keeps a rollback backup, and verifies
+  the restarted daemon. modified or unmanaged engines need explicit migration
+  approval. an app update never installs an engine by itself.
+- `dw engine status`, `check`, `plan`, and `install` offer the same signed-release
+  workflow in the terminal. the release key is pinned in workbench; engine
+  packages are separate from workbench releases and from tweak repositories.
+
+
 0.1.17 (2026-11-29)
 -------------------
 

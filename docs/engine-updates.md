@@ -1,4 +1,4 @@
-# engine updates (milestones 1–3)
+# engine updates
 
 status: the v1 contract and local release producer are built. Workbench source now has
 read-only signature, manifest, ZIP, and installed-receipt verification, plus
@@ -6,8 +6,8 @@ read-only signature, manifest, ZIP, and installed-receipt verification, plus
 pinned, with SHA-256 fingerprint
 `1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba`.
 its private half is in the owner's encrypted login Keychain, outside the repos.
-Workbench 0.1.17 still does not install
-or update an engine. the producer format is in
+the installed Workbench 0.1.17 does not expose this updater; a 0.1.18 app
+candidate is prepared locally. the producer format is in
 `Nininunz/dynject/docs/engine-release-v1.md`.
 
 ## what workbench will do
@@ -24,15 +24,15 @@ the app uses its existing `SemanticVersion` parser for engine and minimum
 Workbench versions. candidate compatibility checks the exact macOS build and
 arm64e binary architecture. `dw doctor` can keep its current stock/revised
 engine behavior check; release identity comes from the signed installed receipt
-and actual file hashes, not the log. the current installation has no receipt
-or `amfid_state`, so the first plan calls it `modified` under v1's
-missing-component rule and shows the current binary and config hashes.
+and actual file hashes, not the log. before the first managed migration, the
+host lacked a receipt and `amfid_state`, so its plan reported `modified` under
+v1's missing-component rule and showed the current binary and config hashes.
 
 the read-only commands for milestone 3 are `dw engine check` (fetch and
 verify release metadata), `dw engine status` (verify the installed receipt),
 and `dw engine plan <local-assets-directory>` (verify a local package and
 compare with the installed state). they run without administrator rights or
-changes to `/opt/dynject`. a future GUI can use the same core operations. only a later
+changes to `/opt/dynject`. the app uses the same core operations. the
 one-shot privileged installer can write only the allowlisted engine files,
 license, example config for a fresh install, and signed receipt. it has a fixed path
 allowlist and independently verifies the signature against its pinned key; it
