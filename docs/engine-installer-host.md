@@ -41,14 +41,14 @@ after the helper returns. this uses a separate authorization path
 from the five-minute tweak session. automatic helper replacement from a
 download remains disabled.
 
-the host helper and bootstrap script are exercised in the disposable `Dynject
-Test` VM before any host use. the first live update still needs a separate
-review of the current host state, a signed candidate, rollback material, and
-explicit install authorization. the host bootstrap installs only the helper;
-it does not install an engine package.
+the host helper and bootstrap script were exercised in the disposable `Dynject
+Test` VM before host use. each live update needs separate review of the current
+host state, a signed candidate, rollback material, and explicit install
+authorization. the host bootstrap installs only the helper; it does not install
+an engine package.
 
-the `dw` command is implemented in source but not released or installed on the
-host. the VM runs verify the dry-run review, the root helper's
+the `dw` updater is installed locally with Workbench 0.1.18 but has not been
+published. the VM runs verify the dry-run review, the root helper's
 manifest and current-state mismatch refusals, and the final one-shot macOS
 administrator authorization through `dw`.
 
@@ -115,5 +115,5 @@ the config remains at SHA-256
 `4ba4eea63aee9e727a8646ac50e46e8671f5c5080396936639150d2715aa4d4c`.
 there was one running daemon. its start log reported all six dylibs approved
 under enforce mode and the amfid hook removed. `dw doctor` reported the engine,
-config, and tweak approvals healthy. the new `dw` updater is still a local
-source build, not an installed Workbench release. no release was published.
+config, and tweak approvals healthy. Workbench 0.1.18 and its `dw` updater are
+installed locally. no release was published.

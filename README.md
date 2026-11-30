@@ -39,19 +39,21 @@ requirements
   from recovery. see "what you're giving up" below and the engine's README.
 - dynject in `/opt/dynject` (`bin/dynjectd`, `etc/dynjectd.conf`, and
   `/Library/LaunchDaemons/com.dynject.dynjectd.plist` if you want it at boot).
-  we don't ship it. workbench edits its config and restarts its daemon when you
-  ask. the released app does not install the engine; the development source has
-  a daemon-page signed-release check and local package review, plus an opt-in
-  `dw engine install` path. both install paths require a reviewed root helper
-  and a one-time administrator action. see `docs/engine-installer-host.md`.
+  we don't bundle it. workbench edits its config and restarts its daemon when you
+  ask. version 0.1.18 can check for signed engine releases, review a local
+  signed package, and install it after a separate administrator action. the
+  fixed root helper needs a one-time, exact-hash trust bootstrap first. no
+  engine release has been published yet. see `docs/engine-installer-host.md`.
 
 
 the engine
 ----------
 
-the injection itself is dynject by ut0mt8: https://github.com/ut0mt8/dynject (MIT).
-install the engine from there. this project is a separate set of tools on top of it
-and is not affiliated with or endorsed by its author.
+the injection engine began as dynject by ut0mt8: https://github.com/ut0mt8/dynject (MIT).
+the signed updater targets this project's custom engine at
+https://github.com/Nininunz/dynject. until a signed release is published,
+installing the engine remains a separate manual step. this project is not
+affiliated with or endorsed by the original author.
 
 
 what you're giving up
