@@ -49,9 +49,9 @@ it does not install an engine package.
 
 the `dw` command is implemented in source but not released or installed on the
 host. because the host helper is absent, its `--yes` path refuses before an
-administrator prompt. a VM run verifies the dry-run review and the root helper's
-manifest and current-state mismatch refusals; interactive macOS authorization
-of an engine update has not yet been exercised end to end.
+administrator prompt. the VM runs verify the dry-run review, the root helper's
+manifest and current-state mismatch refusals, and the final one-shot macOS
+administrator authorization through `dw`.
 
 the first disposable run reached `DONE` on 2026-11-30; logs are under
 `dynject-fork/tools/vm/.local/results/20261130-002314/`. the production
@@ -79,3 +79,16 @@ changed no files. the root helper refused a wrong manifest hash, a wrong
 current-state fingerprint, and migration without `--migrate`. the final signed
 install reached `managed`; crash recovery again restored the original engine
 hashes. the host helper remains absent and the host engine hashes are unchanged.
+
+the unattended regression passed again under
+`dynject-fork/tools/vm/.local/results/20261130-005232/`. the optional
+`tools/vm/engine-installer/test.sh --interactive-auth` run passed under
+`dynject-fork/tools/vm/.local/results/20261130-005402/`. the guest displayed
+macOS's administrator prompt for a script started by `dw`; after guest approval,
+`dw` reported `verified: managed engine 0.1.0-alpha.1 matches the reviewed
+release`. the signed receipt matched the installed files. the same run checked
+the wrong manifest and current-state refusals, rollback, crash recovery, config
+and tweak preservation, one daemon, and `amfid ORIGINAL`. the VM was stopped
+and discarded. host engine hashes were unchanged and the host helper remains
+absent. this validates the interactive guest path; the first host bootstrap and
+live engine update still require separate review and authorization.
