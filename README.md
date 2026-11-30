@@ -41,8 +41,9 @@ requirements
   `/Library/LaunchDaemons/com.dynject.dynjectd.plist` if you want it at boot).
   we don't ship it. workbench edits its config and restarts its daemon when you
   ask. the released app does not install the engine; the development source has
-  an opt-in `dw engine install` path that requires a separately reviewed root
-  helper and a one-time administrator action. see `docs/engine-installer-host.md`.
+  a daemon-page local signed-package review and an opt-in `dw engine install`
+  path. both require a separately reviewed root helper and a one-time
+  administrator action. see `docs/engine-installer-host.md`.
 
 
 the engine

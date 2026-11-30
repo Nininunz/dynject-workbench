@@ -124,6 +124,7 @@ struct DaemonView: View {
                         .accessibilityIdentifier("restart-daemon")
                 }
                 if let d = model.daemon { statusBox(d) } else { ProgressView() }
+                engineUpdateBox
                 startsBox
                 eventsBox
                 if !model.errorLogTail.isEmpty {
@@ -135,7 +136,55 @@ struct DaemonView: View {
             }
             .padding(16)
         }
+        .sheet(item: Binding(get: { model.engineUpdates.review }, set: { model.engineUpdates.review = $0 })) { review in
+            EngineUpdateSheet(model: model, review: review)
+        }
         .axContainer("screen-daemon")
+    }
+
+    var engineUpdateBox: some View {
+        GroupBox("Engine Updates") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.engineUpdates.status)
+                    .accessibilityIdentifier("engine-update-status")
+                Text("Choose a local first-party release folder containing the signed manifest, signature, and archive. Workbench verifies every file before showing an install plan.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let message = model.engineUpdates.message {
+                    Text(message).font(.callout).textSelection(.enabled)
+                }
+                HStack {
+                    Button("Review Signed Package…") { chooseEnginePackage() }
+                        .disabled(!model.engineUpdates.enabled || model.engineUpdates.isBusy ||
+                                  model.hasUnsavedConfig || model.isWriting || model.isInstallingTweak)
+                        .accessibilityIdentifier("review-engine-package")
+                    Button("Refresh Status") { model.engineUpdates.refresh() }
+                        .disabled(!model.engineUpdates.enabled || model.engineUpdates.isBusy)
+                    if model.engineUpdates.isBusy { ProgressView().controlSize(.small) }
+                    Spacer()
+                }
+                if !model.engineUpdates.enabled {
+                    Text("Engine installation is unavailable in a fixture or preview launch.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if model.hasUnsavedConfig {
+                    Text("Save or discard config edits before reviewing an engine update.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier("engine-update-box")
+    }
+
+    func chooseEnginePackage() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose the folder containing the three Dynject engine release assets."
+        panel.prompt = "Review"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            model.engineUpdates.prepare(directory: url.path)
+        }
     }
 
     func statusBox(_ d: DaemonStatus) -> some View {
@@ -241,5 +290,61 @@ struct DaemonView: View {
         alert.addButton(withTitle: "Restart")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { model.restartDaemon() }
+    }
+}
+
+struct EngineUpdateSheet: View {
+    var model: WorkbenchModel
+    let review: EngineUpdateReview
+    @State private var migrationApproved = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Install Dynject Engine " + review.version.description).font(.title2.weight(.semibold))
+            Text(review.directory).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            Text(review.plan).font(.callout).textSelection(.enabled)
+            GroupBox("Review fingerprints") {
+                VStack(alignment: .leading, spacing: 5) {
+                    fingerprint("Signed manifest", review.manifestSHA256)
+                    fingerprint("Current installation", review.currentFingerprint)
+                    ForEach(review.currentHashes.keys.sorted(), id: \.self) { name in
+                        fingerprint(name, review.currentHashes[name]!)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if review.needsMigration {
+                Toggle("I reviewed the current engine hashes and approve this migration", isOn: $migrationApproved)
+                    .accessibilityIdentifier("approve-engine-migration")
+            }
+            Text("Installation asks for one separate administrator authorization, restarts dynjectd, and keeps a rollback backup. Your live config and tweaks are preserved.")
+                .font(.callout).foregroundStyle(.secondary)
+            if let message = model.engineUpdates.message {
+                Text(message).foregroundStyle(.red).textSelection(.enabled)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { model.engineUpdates.review = nil }
+                    .disabled(model.engineUpdates.isBusy)
+                Button("Install Engine…") {
+                    model.engineUpdates.installReviewed(review) { model.refreshRuntime() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.engineUpdates.isBusy || model.hasUnsavedConfig || model.isWriting ||
+                          model.isInstallingTweak || (review.needsMigration && !migrationApproved))
+                .accessibilityIdentifier("install-engine")
+            }
+        }
+        .padding(20)
+        .frame(width: 680)
+        .interactiveDismissDisabled(model.engineUpdates.isBusy)
+        .accessibilityIdentifier("engine-update-review")
+    }
+
+    func fingerprint(_ label: String, _ hash: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).frame(width: 135, alignment: .leading)
+            Text(hash).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+        }
     }
 }

@@ -17,7 +17,7 @@ struct SmokeTest {
     final class Log { var steps: [Step] = [] }
     let log = Log()
 
-    let brutalium = "/opt/dynject/lib/tweaks/libBrutalium.dylib"
+    var brutalium: String { model.env.tweakDylibDirectory + "/libBrutalium.dylib" }
     var toggleID: String { "inject-toggle-\(brutalium.lastPathComponent)" }
 
     func run() async {
@@ -52,6 +52,11 @@ struct SmokeTest {
             let probe = ["injection": "apps-table"][s.rawValue] ?? "screen-\(s.rawValue)"
             let ok = await wait { await AXSelf.exists(probe) }
             _ = check("section \(s.rawValue)", ok, ok ? "found \(probe)" : "\(probe) missing")
+            if s == .daemon {
+                let updateBoxVisible = await AXSelf.exists("engine-update-box")
+                _ = check("engine updater isolated", !model.engineUpdates.enabled && updateBoxVisible,
+                          "fixture cannot request a live engine install")
+            }
             await settle()
             snapshot("section-\(s.rawValue)")
         }

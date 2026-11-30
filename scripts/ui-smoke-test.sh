@@ -11,16 +11,19 @@ LIVE=/opt/dynject/etc/dynjectd.conf
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/dw-smoke.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-cp "$ROOT/Tests/DynjectCoreTests/Fixtures/live.conf" "$WORK/dynjectd.conf"
-cp "$ROOT/Tests/DynjectCoreTests/Fixtures/dynjectd-excerpt.log" "$WORK/dynjectd.log"
-mkdir -p "$WORK/tweaks"
+mkdir -p "$WORK/tweaks" "$WORK/dylibs" "$WORK/reports"
+BRUT="$WORK/dylibs/libBrutalium.dylib"
+printf 'smoke dylib without DynjectHook' > "$BRUT"
+sed "s|/opt/dynject/lib/tweaks/libBrutalium.dylib|$BRUT|g" \
+  "$ROOT/Tests/DynjectCoreTests/Fixtures/live.conf" > "$WORK/dynjectd.conf"
+sed "s|/opt/dynject/lib/tweaks/libBrutalium.dylib|$BRUT|g" \
+  "$ROOT/Tests/DynjectCoreTests/Fixtures/dynjectd-excerpt.log" > "$WORK/dynjectd.log"
 TWEAK="$WORK/tweaks/example.workbench.plist"
 cp "$ROOT/Examples/ExampleTweak.workbench.plist" "$TWEAK"
-plutil -replace dylib -string /opt/dynject/lib/tweaks/libBrutalium.dylib "$TWEAK"   # a dylib the fixture config declares
+plutil -replace dylib -string "$BRUT" "$TWEAK"   # a dylib the fixture config declares
 plutil -insert applyCommand -json "[\"/usr/bin/touch\",\"$WORK/applied\"]" "$TWEAK"
 # Safe Mode: a tweak whose dylib contains DynjectHook's key string (supports Safe Mode), an unmanifested dylib,
 # and an empty crash-reports folder the smoke test writes synthetic reports into.
-mkdir -p "$WORK/dylibs" "$WORK/reports"
 printf 'smoke\000dynject.safemode\000dylib\000dynject.safemode:all-tweaks\000' > "$WORK/dylibs/libSafeTweak.dylib"
 printf 'smoke dylib without DynjectHook' > "$WORK/dylibs/libLoose.dylib"
 SAFE="$WORK/tweaks/safe.workbench.plist"
@@ -31,7 +34,6 @@ plutil -insert name -string "Safe Tweak" "$SAFE"
 plutil -insert dylib -string "$WORK/dylibs/libSafeTweak.dylib" "$SAFE"
 # Respring: made-up running apps (nothing real is listed, quit or opened). TextEdit lacks the tweak the config gives
 # it, Stubborn never quits (the timeout path), Finder, Terminal and Workbench itself are excluded by default.
-BRUT=/opt/dynject/lib/tweaks/libBrutalium.dylib
 cat > "$WORK/respring.json" <<EOF
 {"apps": [
   {"bundleID": "com.apple.TextEdit", "launchedMinutesAgo": 90, "loaded": []},

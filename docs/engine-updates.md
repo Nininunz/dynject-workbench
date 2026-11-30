@@ -86,6 +86,30 @@ reports the installed signed receipt and file hashes match. the daemon, loader,
 plist, and live config hashes remained the same. the new `dw` command is built
 locally but not installed or released as part of Workbench yet.
 
+## app integration audit
+
+the daemon page in development source now shows the installed receipt state and
+accepts a local folder of three signed engine assets. it verifies the complete
+package before showing its plan, manifest hash, current installation fingerprint,
+and current file hashes. a modified or unmanaged installation requires an
+explicit migration toggle. immediately before one-shot administrator
+authorization, the app verifies the package and current fingerprint again; the
+root helper makes the same checks independently. a successful install is shown
+only after the signed receipt and installed file hashes match. fixture and
+preview launches cannot request a live engine install.
+
+this first app step uses the existing core verifier and helper, so the local
+package path is reviewable without a repository or download path. it is not
+installed in the released Workbench app yet. the next step is bounded download
+of a discovered first-party release, followed by this same package review. the
+current GitHub check verifies release metadata but does not download the archive.
+
+the development app built, and its fixture UI smoke test passed 109 of 109
+checks. that test now creates its own Brutalium fixture dylib instead of
+depending on a live tweak path; the previous run failed when that live path was
+absent. the smoke test confirmed the engine update panel was disabled and that
+the live config, daemon pid, running apps, and Safe Mode state did not change.
+
 ## audit of the contract before implementation
 
 - the signed manifest is also the receipt. this removes a second version file
