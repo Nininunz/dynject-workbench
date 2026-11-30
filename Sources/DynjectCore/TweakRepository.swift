@@ -197,8 +197,8 @@ public enum TweakRepository {
         defer { try? fm.removeItem(at: folder) }
         let output = folder.appendingPathComponent("index.json")
         let result = try ProcessRunner.run("/usr/bin/curl", [
-            "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
-            "--proto-redir", "=https", "--max-redirs", "5", "--connect-timeout", "15",
+            "--fail", "--silent", "--show-error", "--proto", "=https",
+            "--max-redirs", "0", "--connect-timeout", "15",
             "--max-time", "25", "--max-filesize", String(limit),
             "--user-agent", "dynject-workbench/\(WorkbenchInfo.version)",
             "--header", "Accept: application/json", "--output", output.path,

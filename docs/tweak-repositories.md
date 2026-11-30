@@ -65,7 +65,7 @@ or install option.
 
 ## read and install flow
 
-1. fetch only a user-added index URL over HTTPS. limit redirects to HTTPS,
+1. fetch only a user-added index URL over HTTPS, without following redirects.
    bound time and bytes, and refuse a failed or over-limit response. a failed
    refresh leaves the last good snapshot visible with its fetch time and error.
 2. parse the complete index before showing any entry. show the repository URL
@@ -127,8 +127,8 @@ revisited before background downloads or unattended installs are considered.
 
 the parser checks duplicate keys before Foundation's JSON decoder, rejects
 unknown fields and fractional size fields, and limits the complete index to
-1 MiB. the HTTPS path uses curl with a 25 s total limit, five HTTPS-only
-redirects, and a post-download byte check. `dw repo inspect` did not touch
+1 MiB. the HTTPS path uses curl with a 25 s total limit, no redirects, and a
+post-download byte check. `dw repo inspect` did not touch
 installed tweaks or config in its local fixture smoke. its live HTTPS smoke
 fetched the public Workbench README and refused it as non-index data.
 
@@ -138,6 +138,12 @@ the isolated copy keeps this repository milestone reviewable. a later
 refactor should preserve both sets of malformed-JSON tests. the index remains
 untrusted even when it parses successfully. the next milestone should keep
 subscriptions and update listing read-only.
+
+post-commit review removed index redirects. static indexes can be served from
+their direct URL, and a redirect from an added repository could otherwise send
+future automatic refreshes to an unrelated HTTPS host. package assets may need
+bounded HTTPS redirects later, but that decision belongs to their download
+milestone.
 
 the four targeted repository tests and the full Swift suite passed (399 tests,
 one skipped) with normal macOS access. the first full run under restricted
