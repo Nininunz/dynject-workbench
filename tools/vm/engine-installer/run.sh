@@ -12,21 +12,38 @@ if "$here/DynjectEngineInstallVM" --recover > "$results/unprotected-refusal.log"
   fail 'user-directory executable was accepted'
 fi
 grep -Fq 'must run from the installed root-owned helper path' "$results/unprotected-refusal.log" || fail 'wrong unprotected-executable refusal'
+if "$here/DynjectEngineInstall" --recover > "$results/unprotected-host-refusal.log" 2>&1; then
+  fail 'user-directory host executable was accepted'
+fi
+grep -Fq 'must run from the installed root-owned helper path' "$results/unprotected-host-refusal.log" || fail 'wrong unprotected host refusal'
 installed_helper=/Library/PrivilegedHelperTools/com.dynject.engine-install-vm
-reviewed_digest=$(cat "$here/helper.sha256")
-if "$here/deploy.sh" "$here/DynjectEngineInstallVM" "$(printf '0%.0s' {1..64})" > "$results/bad-digest-refusal.log" 2>&1; then
+host_helper=/Library/PrivilegedHelperTools/com.dynject.engine-install
+reviewed_digest=$(cat "$here/helper-vm.sha256")
+host_digest=$(cat "$here/helper-host.sha256")
+if "$here/deploy.sh" vm "$here/DynjectEngineInstallVM" "$(printf '0%.0s' {1..64})" > "$results/bad-digest-refusal.log" 2>&1; then
   fail 'wrong helper digest was accepted'
 fi
 grep -Fq 'digest differs from reviewed digest' "$results/bad-digest-refusal.log" || fail 'wrong bad-digest refusal'
 sudo -u test sudo -k || fail 'could not clear test user authorization'
-sudo -u test sudo -n "$here/deploy.sh" "$here/DynjectEngineInstallVM" "$reviewed_digest" > "$results/deploy.log" 2>&1 || fail 'protected helper deployment failed'
+sudo -u test sudo -n "$here/deploy.sh" vm "$here/DynjectEngineInstallVM" "$reviewed_digest" > "$results/deploy.log" 2>&1 || fail 'protected helper deployment failed'
 [ "$(stat -f '%u:%g:%Lp' "$installed_helper")" = '0:0:700' ] || fail 'protected helper ownership or mode changed'
+if "$here/bootstrap-host.sh" --install-it "$here/DynjectEngineInstall" "$(printf '0%.0s' {1..64})" > "$results/bad-host-digest-refusal.log" 2>&1; then
+  fail 'host bootstrap accepted a wrong digest'
+fi
+grep -Fq 'digest differs from reviewed digest' "$results/bad-host-digest-refusal.log" || fail 'wrong host bootstrap digest refusal'
+sudo -u test sudo -k || fail 'could not clear test user authorization'
+sudo -u test sudo -n "$here/bootstrap-host.sh" --install-it "$here/DynjectEngineInstall" "$host_digest" > "$results/deploy-host.log" 2>&1 || fail 'protected host helper deployment failed'
+[ "$(stat -f '%u:%g:%Lp' "$host_helper")" = '0:0:700' ] || fail 'protected host helper ownership or mode changed'
 if sudo -u test "$installed_helper" --recover > "$results/unprivileged-refusal.log" 2>&1; then
   fail 'unprivileged helper execution was accepted'
 fi
 admin_install() {
   sudo -u test sudo -k || return
   sudo -u test sudo -n "$installed_helper" "$@"
+}
+admin_host() {
+  sudo -u test sudo -k || return
+  sudo -u test sudo -n "$host_helper" "$@"
 }
 sudo -u test "$here/dw" engine plan "$here/assets" > "$results/user-plan.txt" 2>&1 || fail 'unprivileged release plan failed'
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'baseline daemon count'
@@ -50,6 +67,16 @@ tweak_hashes() { find /opt/dynject/lib/tweaks -type f -exec shasum -a 256 {} + |
 engine_hashes > "$results/before-engine.txt"
 config_before=$(shasum -a 256 /opt/dynject/etc/dynjectd.conf | cut -d ' ' -f 1)
 tweaks_before=$(tweak_hashes)
+if admin_host "$here/assets" > "$results/migration-refusal.log" 2>&1; then
+  fail 'host helper accepted migration without explicit review flag'
+fi
+grep -Fq 'migration review is required' "$results/migration-refusal.log" || fail 'wrong migration refusal'
+if admin_host "$here/assets" --migrate --crash-after-write > "$results/host-fault-refusal.log" 2>&1; then
+  fail 'host helper accepted a VM fault flag'
+fi
+grep -Fq 'invalid installer arguments' "$results/host-fault-refusal.log" || fail 'wrong host fault refusal'
+engine_hashes > "$results/after-host-refusals-engine.txt"
+cmp -s "$results/before-engine.txt" "$results/after-host-refusals-engine.txt" || fail 'host refusal changed engine bytes'
 
 if admin_install "$here/assets" --migrate --fail-after-restart > "$results/rollback.log" 2>&1; then
   fail 'injected failure was accepted'
@@ -76,11 +103,11 @@ cmp -s "$results/before-engine.txt" "$results/after-recovery-engine.txt" || fail
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'recovery daemon count'
 [ "$("$test_helper")" = ORIGINAL ] || fail 'recovery amfid state'
 
-admin_install "$here/assets" --migrate > "$results/install.log" 2>&1 || fail 'real VM install failed'
+admin_host "$here/assets" --migrate > "$results/install.log" 2>&1 || fail 'host helper install in VM failed'
 "$here/dw" engine status > "$results/managed-status.txt" 2>&1 || fail 'receipt verification failed'
 grep -Fq 'engine: managed' "$results/managed-status.txt" || fail 'engine is not managed'
 [ "$(shasum -a 256 /opt/dynject/etc/dynjectd.conf | cut -d ' ' -f 1)" = "$config_before" ] || fail 'config changed during install'
 [ "$(tweak_hashes)" = "$tweaks_before" ] || fail 'tweaks changed during install'
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'installed daemon count'
 [ "$(/opt/dynject/bin/amfid_state)" = ORIGINAL ] || fail 'installed amfid state'
-echo 'DONE engine installer: protected helper, fresh guest sudo calls, changed daemon bytes, rollback, crash recovery, managed install; config and tweaks preserved; one daemon; amfid ORIGINAL' | tee "$results/summary.txt"
+echo 'DONE engine installer: protected VM and host helpers, fresh guest sudo calls, changed daemon bytes, rollback, crash recovery, managed install; config and tweaks preserved; one daemon; amfid ORIGINAL' | tee "$results/summary.txt"

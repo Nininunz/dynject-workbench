@@ -1,0 +1,42 @@
+# host engine helper, manual trust bootstrap
+
+status, 2026-11-30: source prepared for a one-time manual bootstrap. do not
+install it on the host without the owner's separate `install it` instruction.
+no host helper or engine update has been installed by this workflow.
+
+`DynjectEngineInstall` is a separate fixed-path root executable at
+`/Library/PrivilegedHelperTools/com.dynject.engine-install`. it shares the
+signed-package checks, fixed destination allowlist, durable journal, recovery,
+rollback and post-restart health checks with the VM executable. the host entry
+point has no crash or health-failure test switches. it requires `--migrate`
+when the current engine is modified or unmanaged. it cannot run from the
+checkout or a user-writable app bundle. a managed update requires a newer
+signed version for the current macOS build.
+
+`tools/engine-installer/prepare.sh` builds the release helper from a clean
+committed checkout, verifies its Mach-O signature, and prints its exact SHA-256
+and path under ignored `build/engine-installer/<commit>/`. it writes nothing to
+protected paths. for the first bootstrap, the owner reviews that commit and
+hash before a separate administrator action runs
+`tools/engine-installer/bootstrap-host.sh --install-it <absolute-helper> <hash>`.
+the root script checks the source and staged file hashes, verifies the code
+signature, and atomically installs mode 0700, root:wheel. changing the helper
+later uses the same explicit review and bootstrap. engine releases do not need
+a new helper unless the signed format or checks change.
+
+this is local manual trust in an exact binary. the current Workbench build and
+helper are ad hoc signed; the code signature detects damage to those bytes but
+does not identify a publisher. the reviewed hash and administrator action are
+the initial trust step. after bootstrap, unprivileged Workbench can only ask
+macOS for a one-shot administrator action to run the fixed root-owned helper;
+the helper independently verifies every engine package with the pinned release
+public key. the Workbench command that presents the plan and makes this
+one-shot request is still to be wired; the five-minute tweak authorization
+session will not run engine updates. automatic helper replacement from a
+download remains disabled.
+
+the host helper and bootstrap script are exercised in the disposable `Dynject
+Test` VM before any host use. the first live update still needs a separate
+review of the current host state, a signed candidate, rollback material, and
+explicit install authorization. the host bootstrap installs only the helper;
+it does not install an engine package.

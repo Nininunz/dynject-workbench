@@ -13,11 +13,13 @@ export CLANG_MODULE_CACHE_PATH="$work/clang" SWIFT_MODULE_CACHE_PATH="$work/swif
 "$engine/tools/release/build.sh" --version 0.1.0-alpha.1 --min-workbench 0.1.17 \
     --keychain --out "$work/built-assets"
 swift build --package-path "$workbench" --disable-sandbox --product DynjectEngineInstallVM
+swift build --package-path "$workbench" --disable-sandbox --product DynjectEngineInstall
 swift build --package-path "$workbench" --disable-sandbox --product dw
-cp "$here/run.sh" "$here/deploy.sh" "$work/package/"
-cp "$workbench/.build/debug/DynjectEngineInstallVM" "$workbench/.build/debug/dw" "$work/package/"
+cp "$here/run.sh" "$here/deploy.sh" "$workbench/tools/engine-installer/bootstrap-host.sh" "$work/package/"
+cp "$workbench/.build/debug/DynjectEngineInstallVM" "$workbench/.build/debug/DynjectEngineInstall" "$workbench/.build/debug/dw" "$work/package/"
 cp "$work/built-assets"/* "$work/package/assets/"
-(cd "$work/package" && shasum -a 256 DynjectEngineInstallVM | cut -d ' ' -f 1 > helper.sha256 &&
-  shasum -a 256 run.sh deploy.sh helper.sha256 DynjectEngineInstallVM dw assets/* > SHA256SUMS &&
+(cd "$work/package" && shasum -a 256 DynjectEngineInstallVM | cut -d ' ' -f 1 > helper-vm.sha256 &&
+  shasum -a 256 DynjectEngineInstall | cut -d ' ' -f 1 > helper-host.sha256 &&
+  shasum -a 256 run.sh deploy.sh bootstrap-host.sh helper-vm.sha256 helper-host.sha256 DynjectEngineInstallVM DynjectEngineInstall dw assets/* > SHA256SUMS &&
   shasum -a 256 -s -c SHA256SUMS)
 "$engine/tools/vm/run.sh" "$work/package"
