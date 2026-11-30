@@ -1,8 +1,8 @@
 # host engine helper, manual trust bootstrap
 
-status, 2026-11-30: the reviewed helper is installed on the host after the
-owner's separate authorization. no engine update has been installed by this
-workflow.
+status, 2026-11-30: the reviewed helper and the first managed engine update
+were installed on the host after separate owner authorizations. the live engine
+is managed at `0.1.0-alpha.1`.
 
 `DynjectEngineInstall` is a separate fixed-path root executable at
 `/Library/PrivilegedHelperTools/com.dynject.engine-install`. it shares the
@@ -101,9 +101,19 @@ root bootstrap script; its 0700 mode prevents unprivileged re-reading.
 
 a Keychain-signed `0.1.0-alpha.1` candidate and host plan are under
 `notes/engine-release-review-2026-11-30-alpha1/`. the manifest and archive
-hashes match the VM-tested candidate. the host plan reports `modified` because
-the current engine has no signed receipt or `amfid_state`, so its first managed
-update requires explicit `--migrate` review and a separate live install
-authorization. the candidate's daemon, loader, and plist hashes match the
-currently installed bytes; the updater still restarts the daemon and keeps a
-rollback backup. no live engine update has been run.
+hashes match the VM-tested candidate. the pre-install host plan reported
+`modified` because the engine had no signed receipt or `amfid_state`; the owner
+separately authorized the live `--migrate` install. the candidate's daemon,
+loader, and plist hashes matched the pre-install bytes.
+
+the one-shot installer reported `OK` and saved its rollback backup under
+`/opt/dynject/share/release/backups/4821DA3D-F496-490B-8EFB-E41EEF9BDE66`.
+`dw engine status` then reported a managed signed receipt for `0.1.0-alpha.1`,
+and installed daemon, loader, plist, and `amfid_state` hashes matched it. the
+daemon, loader, plist, and config hashes were unchanged from before migration;
+the config remains at SHA-256
+`4ba4eea63aee9e727a8646ac50e46e8671f5c5080396936639150d2715aa4d4c`.
+there was one running daemon. its start log reported all six dylibs approved
+under enforce mode and the amfid hook removed. `dw doctor` reported the engine,
+config, and tweak approvals healthy. the new `dw` updater is still a local
+source build, not an installed Workbench release. no release was published.

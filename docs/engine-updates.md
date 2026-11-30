@@ -78,10 +78,13 @@ the VM installer, journal and rollback tests are described in
 [engine-installer-vm.md](engine-installer-vm.md). a separate host helper and
 one-shot `dw engine install` request are described in
 [engine-installer-host.md](engine-installer-host.md). the reviewed host helper
-is installed on the Mac. the new `dw` command is built from source but not
-installed. a signed candidate and read-only host plan are staged under
-`notes/engine-release-review-2026-11-30-alpha1/`; no live engine update has
-been made through this workflow.
+is installed on the Mac. the signed `0.1.0-alpha.1` candidate and pre-install
+host plan are under `notes/engine-release-review-2026-11-30-alpha1/`. after
+separate live authorization, the first managed engine migration succeeded.
+`dw engine status`
+reports the installed signed receipt and file hashes match. the daemon, loader,
+plist, and live config hashes remained the same. the new `dw` command is built
+locally but not installed or released as part of Workbench yet.
 
 ## audit of the contract before implementation
 
