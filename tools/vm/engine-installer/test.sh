@@ -1,0 +1,21 @@
+#!/bin/bash
+# Build a signed candidate and test rollback + install in the disposable Dynject Test VM.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+workbench=$(cd "$here/../../.." && pwd)
+engine=$(cd "$workbench/../dynject-fork" && pwd)
+[ -z "$(git -C "$workbench" status --porcelain)" ] || { echo 'clean Workbench checkout required' >&2; exit 1; }
+[ -z "$(git -C "$engine" status --porcelain)" ] || { echo 'clean engine checkout required' >&2; exit 1; }
+work=$(mktemp -d /private/tmp/dynject-engine-installer-vm.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/package/assets" "$work/clang" "$work/swift"
+export CLANG_MODULE_CACHE_PATH="$work/clang" SWIFT_MODULE_CACHE_PATH="$work/swift"
+"$engine/tools/release/build.sh" --version 0.1.0-alpha.1 --min-workbench 0.1.17 \
+    --keychain --out "$work/built-assets"
+swift build --package-path "$workbench" --disable-sandbox --product DynjectEngineInstallVM
+swift build --package-path "$workbench" --disable-sandbox --product dw
+cp "$here/run.sh" "$work/package/"
+cp "$workbench/.build/debug/DynjectEngineInstallVM" "$workbench/.build/debug/dw" "$work/package/"
+cp "$work/built-assets"/* "$work/package/assets/"
+(cd "$work/package" && shasum -a 256 run.sh DynjectEngineInstallVM dw assets/* > SHA256SUMS && shasum -a 256 -s -c SHA256SUMS)
+"$engine/tools/vm/run.sh" "$work/package"

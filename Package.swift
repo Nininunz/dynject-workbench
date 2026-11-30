@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .executable(name: "DynjectWorkbench", targets: ["DynjectWorkbench"]),
         .executable(name: "dw", targets: ["dw"]),
+        .executable(name: "DynjectEngineInstallVM", targets: ["DynjectEngineInstallVM"]),
         .library(name: "DynjectCore", targets: ["DynjectCore"]),
     ],
     targets: [
@@ -18,6 +19,8 @@ let package = Package(
         .executableTarget(name: "DynjectLiveTrial", dependencies: ["DynjectCore"]),
         // `dw` CLI for tweak development: install, enable/disable per app, relaunch, logs.
         .executableTarget(name: "dw", dependencies: ["DynjectCore"]),
+        // Root-only engine transaction exercised in the disposable Dynject Test guest.
+        .executableTarget(name: "DynjectEngineInstallVM", dependencies: ["DynjectCore"]),
         // Header-only SDK for tweak authors (TweakSDK/include/DynjectTweak.h).
         .target(name: "DynjectTweakSDK", path: "TweakSDK", publicHeadersPath: "include",
                 cSettings: [.unsafeFlags(["-fobjc-arc"])]),

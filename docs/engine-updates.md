@@ -74,6 +74,9 @@ the file immediately after writing to verify it matches the pinned public key.
 there is no Time Machine destination or external volume configured, so an
 off-Mac copy is still needed before publishing a release.
 
+the VM-only root installer prototype and its rollback test are described in
+[engine-installer-vm.md](engine-installer-vm.md). it is not a host installer.
+
 ## audit of the contract before implementation
 
 - the signed manifest is also the receipt. this removes a second version file

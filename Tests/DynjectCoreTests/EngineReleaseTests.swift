@@ -16,7 +16,8 @@ final class EngineReleaseTests: XCTestCase {
         var zip = ZipBuilder()
         var hashes: [String: String] = [:]
         for name in EngineRelease.fileNames {
-            let data = Data("release fixture: \(name)".utf8)
+            let revision = version == "0.1.0-alpha.1" ? "" : " \(version)"
+            let data = Data("release fixture\(revision): \(name)".utf8)
             hashes[name] = sha256Hex(data)
             zip.entries.append(.init(name: "dynject-engine/" + name, data: data))
         }
@@ -161,5 +162,54 @@ final class EngineReleaseTests: XCTestCase {
                                                    configSHA256: nil, detail: "test fixture")
         XCTAssertTrue(try EngineRelease.plan(package, installation: installed, currentBuild: "26B131",
                                               workbenchVersion: SemanticVersion("0.1.17")!).contains("fresh install"))
+    }
+
+    func testInstallTransactionAndRollbackInSandbox() throws {
+        let temporary = try temporaryDirectory()
+        guard let resolved = realpath(temporary.path, nil) else { throw EngineRelease.Failure.refused("cannot resolve test folder") }
+        defer { free(resolved) }
+        let root = URL(fileURLWithPath: String(cString: resolved))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = EngineInstallTransaction.Paths(prefix: root.path)
+        func package(_ version: String) throws -> String {
+            let (manifest, signature, archive) = try fixture(version: version)
+            let folder = root.appendingPathComponent("package-\(version)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try manifest.write(to: folder.appendingPathComponent("dynject-engine.json"))
+            try signature.write(to: folder.appendingPathComponent("dynject-engine.json.sig"))
+            try archive.write(to: folder.appendingPathComponent("dynject-engine-\(version)-26B131-arm64e.zip"))
+            return folder.path
+        }
+        let first = try package("0.1.0-alpha.1")
+        let second = try package("0.1.0-alpha.2")
+        let fresh = try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
+                                                       publicKey: key.publicKey.rawRepresentation,
+                                                       allowMigration: false, workbenchVersion: SemanticVersion("0.1.17")!,
+                                                       preflight: { folder in
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/dynjectd"))
+        }, restartAndCheck: { _ in })
+        XCTAssertEqual(fresh.before, .missing)
+        XCTAssertEqual(EngineRelease.inspectInstallation(publicKey: key.publicKey.rawRepresentation,
+                                                         paths: paths.files, receiptDirectory: paths.receiptDirectory,
+                                                         configPath: paths.config).state, .managed)
+        let originalReceipt = try Data(contentsOf: URL(fileURLWithPath: paths.receiptDirectory + "/dynject-engine.json"))
+        let originalConfig = try Data(contentsOf: URL(fileURLWithPath: paths.config))
+        let originalDaemon = try Data(contentsOf: URL(fileURLWithPath: paths.files["dynjectd"]!))
+        var restarts = 0
+        XCTAssertThrowsError(try EngineInstallTransaction.apply(packageDirectory: second, paths: paths,
+                                                                  publicKey: key.publicKey.rawRepresentation,
+                                                                  allowMigration: false,
+                                                                  workbenchVersion: SemanticVersion("0.1.17")!,
+                                                                  preflight: { _ in }, restartAndCheck: { _ in
+            restarts += 1
+            if restarts == 1 { throw EngineRelease.Failure.refused("injected health failure") }
+        }))
+        XCTAssertEqual(restarts, 2)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.receiptDirectory + "/dynject-engine.json")), originalReceipt)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.config)), originalConfig)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.files["dynjectd"]!)), originalDaemon)
+        XCTAssertEqual(EngineRelease.inspectInstallation(publicKey: key.publicKey.rawRepresentation,
+                                                         paths: paths.files, receiptDirectory: paths.receiptDirectory,
+                                                         configPath: paths.config).state, .managed)
     }
 }
