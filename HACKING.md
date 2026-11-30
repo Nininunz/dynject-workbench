@@ -312,7 +312,7 @@ process
 status
 ------
 
-version 0.1.18 (prepared locally).
+version 0.1.18 (installed locally; unpublished).
 
     config parser, evaluator, minimal editor   unit-tested against fixtures incl. a byte copy of a live config
     app discovery, configured vs loaded        "loaded" confirmed with lsof on running apps

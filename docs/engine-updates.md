@@ -6,8 +6,8 @@ read-only signature, manifest, ZIP, and installed-receipt verification, plus
 pinned, with SHA-256 fingerprint
 `1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba`.
 its private half is in the owner's encrypted login Keychain, outside the repos.
-the installed Workbench 0.1.17 does not expose this updater; a 0.1.18 app
-candidate is prepared locally. the producer format is in
+Workbench 0.1.18 is installed locally with this updater; it has not been
+published. the producer format is in
 `Nininunz/dynject/docs/engine-release-v1.md`.
 
 ## what workbench will do
@@ -83,8 +83,8 @@ host plan are under `notes/engine-release-review-2026-11-30-alpha1/`. after
 separate live authorization, the first managed engine migration succeeded.
 `dw engine status`
 reports the installed signed receipt and file hashes match. the daemon, loader,
-plist, and live config hashes remained the same. the new `dw` command is built
-locally but not installed or released as part of Workbench yet.
+plist, and live config hashes remained the same. the new `dw` command is
+installed with Workbench 0.1.18, but the app has not been published.
 
 ## app integration audit
 
@@ -126,7 +126,7 @@ the fake GitHub transport test covered release selection, a complete signed
 download, and a changed archive refusal with cleanup. a read-only live GitHub
 check found no compatible signed release, so a real published download has not
 yet been exercised. discovery cannot prove release freshness. the updated app
-has not been installed or published.
+is installed locally but has not been published.
 
 ## audit of the contract before implementation
 
