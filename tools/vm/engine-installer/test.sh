@@ -14,8 +14,10 @@ export CLANG_MODULE_CACHE_PATH="$work/clang" SWIFT_MODULE_CACHE_PATH="$work/swif
     --keychain --out "$work/built-assets"
 swift build --package-path "$workbench" --disable-sandbox --product DynjectEngineInstallVM
 swift build --package-path "$workbench" --disable-sandbox --product dw
-cp "$here/run.sh" "$work/package/"
+cp "$here/run.sh" "$here/deploy.sh" "$work/package/"
 cp "$workbench/.build/debug/DynjectEngineInstallVM" "$workbench/.build/debug/dw" "$work/package/"
 cp "$work/built-assets"/* "$work/package/assets/"
-(cd "$work/package" && shasum -a 256 run.sh DynjectEngineInstallVM dw assets/* > SHA256SUMS && shasum -a 256 -s -c SHA256SUMS)
+(cd "$work/package" && shasum -a 256 DynjectEngineInstallVM | cut -d ' ' -f 1 > helper.sha256 &&
+  shasum -a 256 run.sh deploy.sh helper.sha256 DynjectEngineInstallVM dw assets/* > SHA256SUMS &&
+  shasum -a 256 -s -c SHA256SUMS)
 "$engine/tools/vm/run.sh" "$work/package"

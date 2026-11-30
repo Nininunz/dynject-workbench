@@ -13,10 +13,13 @@ if "$here/DynjectEngineInstallVM" --recover > "$results/unprotected-refusal.log"
 fi
 grep -Fq 'must run from the installed root-owned helper path' "$results/unprotected-refusal.log" || fail 'wrong unprotected-executable refusal'
 installed_helper=/Library/PrivilegedHelperTools/com.dynject.engine-install-vm
-install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools || fail 'could not prepare protected helper directory'
-install -o root -g wheel -m 700 "$here/DynjectEngineInstallVM" "$installed_helper.new" || fail 'could not stage protected helper'
-cmp -s "$here/DynjectEngineInstallVM" "$installed_helper.new" || fail 'protected helper bytes changed'
-mv -f "$installed_helper.new" "$installed_helper" || fail 'could not deploy protected helper'
+reviewed_digest=$(cat "$here/helper.sha256")
+if "$here/deploy.sh" "$here/DynjectEngineInstallVM" "$(printf '0%.0s' {1..64})" > "$results/bad-digest-refusal.log" 2>&1; then
+  fail 'wrong helper digest was accepted'
+fi
+grep -Fq 'digest differs from reviewed digest' "$results/bad-digest-refusal.log" || fail 'wrong bad-digest refusal'
+sudo -u test sudo -k || fail 'could not clear test user authorization'
+sudo -u test sudo -n "$here/deploy.sh" "$here/DynjectEngineInstallVM" "$reviewed_digest" > "$results/deploy.log" 2>&1 || fail 'protected helper deployment failed'
 [ "$(stat -f '%u:%g:%Lp' "$installed_helper")" = '0:0:700' ] || fail 'protected helper ownership or mode changed'
 if sudo -u test "$installed_helper" --recover > "$results/unprivileged-refusal.log" 2>&1; then
   fail 'unprivileged helper execution was accepted'

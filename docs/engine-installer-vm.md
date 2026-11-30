@@ -73,3 +73,15 @@ and a read-only plan reported that migration review is required. a fresh
 guest sudo call completed each root transaction. the interrupted install was
 recovered to byte-identical engine hashes, and the final receipt was managed.
 host daemon, loader, plist and config hashes remained unchanged.
+
+the bootstrap rehearsal uses `deploy.sh` from the disposable test bundle. its
+root process checks an exact SHA-256 digest, verifies the Mach-O signature,
+copies to a root-owned 0700 staging path, checks those bytes again, then moves
+the helper into place. the VM test rejects a wrong digest before deployment and
+has the `test` account request deployment with a fresh sudo call. this checks
+that the selected local binary is exactly the binary installed, including
+after privilege elevation. the digest file and test script are both in the
+user-writable bundle, and the build is signed ad hoc. they do not authenticate
+the publisher. the current Workbench app is also signed ad hoc and this Mac
+has no valid code-signing identity, so trusted automatic host deployment is
+not enabled.
