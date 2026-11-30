@@ -4,7 +4,7 @@ changelog
 newest first. for testers; the commit log has the details.
 
 
-0.1.18 (2026-11-30, installed locally; unpublished)
+0.1.18 (2026-11-30, source tag public; installed locally)
 -------------------------------------
 
 - workbench's daemon page now shows whether the engine has a signed, matching

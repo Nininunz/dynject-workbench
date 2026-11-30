@@ -6,8 +6,8 @@ read-only signature, manifest, ZIP, and installed-receipt verification, plus
 pinned, with SHA-256 fingerprint
 `1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba`.
 its private half is in the owner's encrypted login Keychain, outside the repos.
-Workbench 0.1.18 is installed locally with this updater; it has not been
-published. the producer format is in
+Workbench 0.1.18 is installed locally with this updater. its source tag is
+public; no app binary has been distributed. the producer format is in
 `Nininunz/dynject/docs/engine-release-v1.md`.
 
 ## what workbench will do
@@ -61,7 +61,8 @@ every extracted file hash. installed identity comes from a signed receipt and
 four installed file hashes. tests use a throwaway key and temporary paths;
 they cover tampering, duplicate keys, bad ZIP headers, extra entries, release
 selection, and all installed-state transitions. the first-party public key is
-now pinned. no production release exists to exercise live GitHub discovery yet.
+now pinned. the first signed engine prerelease is public, and read-only live
+GitHub discovery found it on the tested host.
 one Keychain-signed local archive from the producer passed Workbench's full
 read-only package verification and `dw engine plan`; altering its manifest
 failed signature verification. the host migrated through the reviewed installer
@@ -84,7 +85,8 @@ separate live authorization, the first managed engine migration succeeded.
 `dw engine status`
 reports the installed signed receipt and file hashes match. the daemon, loader,
 plist, and live config hashes remained the same. the new `dw` command is
-installed with Workbench 0.1.18, but the app has not been published.
+installed with Workbench 0.1.18; its source tag is public, but no app binary
+has been distributed.
 
 ## app integration audit
 
@@ -110,7 +112,7 @@ the live config, daemon pid, running apps, and Safe Mode state did not change.
 
 ## release download audit
 
-the development app can now check `Nininunz/dynject` GitHub releases, with an
+Workbench 0.1.18 can now check `Nininunz/dynject` GitHub releases, with an
 opt-in prerelease toggle. it selects only a compatible, signed manifest from
 the fixed first-party repository. after checking whether that version is newer
 than the installed managed engine, it downloads the archive into a private
@@ -123,10 +125,13 @@ Workbench refuses to quit while an engine installation is in progress, so its
 reviewed assets stay available until the helper returns.
 
 the fake GitHub transport test covered release selection, a complete signed
-download, and a changed archive refusal with cleanup. a read-only live GitHub
-check found no compatible signed release, so a real published download has not
-yet been exercised. discovery cannot prove release freshness. the updated app
-is installed locally but has not been published.
+download, and a changed archive refusal with cleanup. after the public
+`0.1.0-alpha.1` prerelease, installed `dw engine check --prerelease` found its
+signed manifest and archive hash. the host already runs that version, so a
+download through Workbench was not exercised. the three GitHub assets were
+downloaded separately and matched the reviewed package byte for byte.
+discovery cannot prove release freshness. the app's source tag is public;
+no app binary has been distributed.
 
 ## audit of the contract before implementation
 

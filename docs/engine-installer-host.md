@@ -47,10 +47,10 @@ host state, a signed candidate, rollback material, and explicit install
 authorization. the host bootstrap installs only the helper; it does not install
 an engine package.
 
-the `dw` updater is installed locally with Workbench 0.1.18 but has not been
-published. the VM runs verify the dry-run review, the root helper's
-manifest and current-state mismatch refusals, and the final one-shot macOS
-administrator authorization through `dw`.
+the `dw` updater is installed locally with Workbench 0.1.18. its source tag
+is public; no app binary has been distributed. the VM runs verify the dry-run
+review, the root helper's manifest and current-state mismatch refusals, and
+the final one-shot macOS administrator authorization through `dw`.
 
 the first disposable run reached `DONE` on 2026-11-30; logs are under
 `dynject-fork/tools/vm/.local/results/20261130-002314/`. the production
@@ -116,4 +116,4 @@ the config remains at SHA-256
 there was one running daemon. its start log reported all six dylibs approved
 under enforce mode and the amfid hook removed. `dw doctor` reported the engine,
 config, and tweak approvals healthy. Workbench 0.1.18 and its `dw` updater are
-installed locally. no release was published.
+installed locally. the signed engine `0.1.0-alpha.1` prerelease is public.

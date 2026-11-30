@@ -42,8 +42,9 @@ requirements
   we don't bundle it. workbench edits its config and restarts its daemon when you
   ask. version 0.1.18 can check for signed engine releases, review a local
   signed package, and install it after a separate administrator action. the
-  fixed root helper needs a one-time, exact-hash trust bootstrap first. no
-  engine release has been published yet. see `docs/engine-installer-host.md`.
+  fixed root helper needs a one-time, exact-hash trust bootstrap first. the
+  first signed engine prerelease supports macOS build `26B131` only. see
+  `docs/engine-installer-host.md`.
 
 
 the engine
@@ -51,9 +52,9 @@ the engine
 
 the injection engine began as dynject by ut0mt8: https://github.com/ut0mt8/dynject (MIT).
 the signed updater targets this project's custom engine at
-https://github.com/Nininunz/dynject. until a signed release is published,
-installing the engine remains a separate manual step. this project is not
-affiliated with or endorsed by the original author.
+https://github.com/Nininunz/dynject. its first signed prerelease is available
+for macOS build `26B131`; installing the engine remains a separate, reviewed
+step. this project is not affiliated with or endorsed by the original author.
 
 
 what you're giving up
