@@ -173,6 +173,7 @@ case ("respring", _): respringCommand(Array(a.dropFirst()))
 case ("tweak", _): tweakCommand(Array(a.dropFirst()))
 case ("auth", _): authCommand(Array(a.dropFirst()))
 case ("doctor", _): doctorCommand(Array(a.dropFirst()))
+case ("engine", _): engineCommand(Array(a.dropFirst()))
 case ("why", _): whyCommand(Array(a.dropFirst()))
 case ("dev", _): devCommand(Array(a.dropFirst()))
 case ("hooks", _): hooksCommand(Array(a.dropFirst()))
@@ -204,6 +205,7 @@ default:
       dw config apply <new.conf> [--yes]
       dw menu publish                   republish MenuLoader's list from the installed manifests
       dw doctor [--apis] [--json] [--quiet]   check the setup (read-only); --apis: private apis after a macos update
+      dw engine status | check [--prerelease] | plan <local-assets-directory>   read-only engine release review
       dw why <tweak> <app> [--no-log] [--json]   why a tweak does or doesn't load into an app (read-only)
       dw hooks <app> [--scan] [--json]   what the tweaks in a running app have hooked, and clashes (read-only)
       dw inspect <app> [--pick | --tree | --stop]   drive Inspector in an app, background apps included

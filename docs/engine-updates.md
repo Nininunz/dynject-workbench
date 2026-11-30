@@ -1,9 +1,12 @@
-# engine updates (milestone 1 contract)
+# engine updates (milestones 1–3)
 
-status: design only. workbench 0.1.17 detects an installed engine but does not
-download, install or update one. the producer's proposed v1 format is in
-`Nininunz/dynject/docs/engine-release-v1.md`. implement and test both sides of
-that contract before adding an Install or Update button.
+status: the v1 contract and local release producer are built. Workbench now has
+read-only signature, manifest, ZIP, and installed-receipt verification, plus
+`dw engine status`, `check`, and `plan`. no durable signing key exists yet, so
+the pinned public key is deliberately empty and these commands refuse to trust
+releases. tests inject a throwaway key. Workbench 0.1.17 still does not install
+or update an engine. the producer format is in
+`Nininunz/dynject/docs/engine-release-v1.md`.
 
 ## what workbench will do
 
@@ -23,10 +26,11 @@ and actual file hashes, not the log. the current installation has no receipt,
 so the first plan must call it `unmanaged` and show the current binary and
 config hashes before asking to replace anything.
 
-the read-only commands planned for milestone 3 are `dw engine check` (fetch and
-verify release metadata) and `dw engine plan <version-or-local-package>`
-(compare with the installed state). both run without administrator rights or
-changes to `/opt/dynject`. the GUI uses the same core operations. only a later
+the read-only commands for milestone 3 are `dw engine check` (fetch and
+verify release metadata), `dw engine status` (verify the installed receipt),
+and `dw engine plan <local-assets-directory>` (verify a local package and
+compare with the installed state). they run without administrator rights or
+changes to `/opt/dynject`. a future GUI can use the same core operations. only a later
 one-shot privileged installer can write only the allowlisted engine files,
 license, example config for a fresh install, and signed receipt. it has a fixed path
 allowlist and independently verifies the signature against its pinned key; it
@@ -46,6 +50,18 @@ requires an explicit review and administrator authorization. `modified` and
 quietly changes the engine when Workbench itself is updated.
 the result of `dw engine check` is the newest compatible signed release it
 found, with its check time; it is not proof that no newer release exists.
+
+## milestone 3 audit
+
+the verifier checks duplicate JSON keys, the exact schema, Ed25519 signature,
+platform and Workbench compatibility, archive hash and strict ZIP records, and
+every extracted file hash. installed identity comes from a signed receipt and
+four installed file hashes. tests use a throwaway key and temporary paths;
+they cover tampering, duplicate keys, bad ZIP headers, extra entries, release
+selection, and all installed-state transitions. the CLI refuses all three
+commands until a durable public key is pinned. no production release exists to
+exercise live GitHub discovery yet. pinning that key and testing a real release
+are the next gate before an installer is designed.
 
 ## audit of the contract before implementation
 
