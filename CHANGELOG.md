@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- `dw repo add`, `list`, `check`, `prerelease`, and `remove` manage saved HTTPS
+  catalog URLs. explicit checks show unverified update candidates; failed
+  fetches retain the last good snapshot. no package download or install occurs.
 - `dw repo inspect <https-index-url | local-json-file>` gives a read-only
   preview of a bounded, untrusted tweak catalog. it saves no repository and
   downloads or installs no tweak. the v1 format is in

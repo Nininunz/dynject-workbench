@@ -81,4 +81,47 @@ final class TweakRepositoryTests: XCTestCase {
             return Data()
         })
     }
+
+    func testSubscriptionsKeepLastGoodSnapshotAndError() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let source = "https://example.org/index.json"
+        var store = try TweakRepositorySubscriptions(file: file)
+        try store.add(source)
+        XCTAssertThrowsError(try store.add(source))
+        let fetchedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let bytes = try index([entry()])
+        try store.refresh(fetcher: { _, _ in bytes }, now: fetchedAt)
+        XCTAssertEqual(store.subscriptions[0].index?.packages.count, 1)
+        try store.refresh(fetcher: { _, _ in throw TweakRepository.Failure.refused("offline") },
+                          now: fetchedAt.addingTimeInterval(60))
+        let reopened = try TweakRepositorySubscriptions(file: file)
+        XCTAssertEqual(reopened.subscriptions[0].lastSuccess, fetchedAt)
+        XCTAssertEqual(reopened.subscriptions[0].index?.packages.count, 1)
+        XCTAssertTrue(reopened.subscriptions[0].lastError?.contains("offline") == true)
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    }
+
+    func testUpdateCandidatesRespectInstalledVersionAndPrereleaseChoice() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var store = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("subscriptions.json"))
+        let source = "https://example.org/index.json"
+        try store.add(source)
+        var stable = entry()
+        stable["version"] = "1.3.0"
+        var preview = entry()
+        preview["version"] = "1.4.0-beta.1"
+        let bytes = try index([stable, preview])
+        try store.refresh(fetcher: { _, _ in bytes })
+        let installed = ["org.example.clock": SemanticVersion("1.2.0")!]
+        XCTAssertEqual(store.updateCandidates(installed: installed).map { $0.entry.version.description }, ["1.3.0"])
+        try store.setPrereleases(true, for: source)
+        XCTAssertEqual(store.updateCandidates(installed: installed).map { $0.entry.version.description }, ["1.4.0-beta.1"])
+        XCTAssertTrue(store.updateCandidates(installed: ["org.example.clock": SemanticVersion("2.0.0")!]).isEmpty)
+        try store.remove(source)
+        XCTAssertTrue(store.subscriptions.isEmpty)
+    }
 }

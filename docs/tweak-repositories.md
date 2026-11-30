@@ -1,8 +1,8 @@
 # tweak repositories (v1 contract)
 
-status: the contract, bounded read-only parser and `dw repo inspect` preview
-are built. Workbench does not yet subscribe to tweak repositories, download
-their packages, or check them for updates. this is separate from the
+status: the contract, bounded parser, preview, and explicit CLI subscriptions
+and update checks are built. Workbench does not yet download repository
+packages or show repositories in the app. this is separate from the
 first-party signed engine release feed in [engine-updates.md](engine-updates.md).
 
 ## purpose and trust
@@ -96,8 +96,8 @@ design, not a quiet extension of this format.
    fields, duplicate keys, version ties, and size limits. `dw repo inspect`
    previews a local JSON file or HTTPS index; it saves no subscription and
    downloads no package.
-3. user-managed subscriptions and read-only update listing, including last
-   successful fetch time, errors, and prerelease choice.
+3. done: user-managed subscriptions and read-only update listing, including
+   last successful fetch time, errors, and prerelease choice.
 4. package download into the existing review, with exact size and hash checks,
    identity matching, origin recording, and cancel cleanup.
 5. Workbench UI for adding repositories, browsing candidates, and reviewing
@@ -138,6 +138,32 @@ the isolated copy keeps this repository milestone reviewable. a later
 refactor should preserve both sets of malformed-JSON tests. the index remains
 untrusted even when it parses successfully. the next milestone should keep
 subscriptions and update listing read-only.
+
+## subscriptions and update checks
+
+`dw repo add <https-index-url> [--prerelease]` saves a URL without fetching it.
+`dw repo list` displays each saved URL, prerelease preference, last successful
+fetch time, and last error. `dw repo check` explicitly fetches every saved
+index and compares its highest listed version with installed manifests.
+`dw repo prerelease <url> on|off` changes the saved preference;
+`dw repo remove <url>` removes its snapshot too. the store is in
+`~/Library/Application Support/Dynject Workbench/Repositories/subscriptions.json`.
+it accepts at most 32 URLs. a failed refresh preserves the last valid index
+and timestamp while showing the error. candidate updates remain unverified
+catalog claims; this command never downloads a package or changes the engine.
+an installed manifest without a valid semantic version is excluded from the
+comparison. no background refresh runs in this milestone.
+
+## subscription audit
+
+the store reloads and validates every cached index before displaying it. tests
+cover duplicate subscriptions, a failed refresh retaining the prior snapshot,
+prerelease selection, and version comparison. `dw repo check` compares only
+manifests with a valid semantic version and an existing installed dylib. the
+full Swift suite passed (401 tests, 1 skipped). updates from two repositories
+remain separate claims, so the CLI prints each source URL and never selects a
+package for installation. concurrent CLI writes to the same subscription file
+are not coordinated yet; the app UI milestone should use one store owner.
 
 post-commit review removed index redirects. static indexes can be served from
 their direct URL, and a redirect from an added repository could otherwise send

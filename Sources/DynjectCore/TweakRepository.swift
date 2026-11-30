@@ -189,6 +189,11 @@ public enum TweakRepository {
         return try parse(fetcher(checked, maxIndexBytes))
     }
 
+    public static func fetchIndexData(_ url: URL, limit: Int) throws -> Data {
+        let checked = try checkedURL(url.absoluteString)
+        return try fetch(checked, limit: limit)
+    }
+
     private static func fetch(_ url: URL, limit: Int) throws -> Data {
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("dynject-repo-fetch-\(UUID().uuidString)")
