@@ -65,3 +65,11 @@ Workbench build and install the helper through a reviewed administrator action.
 the VM's passwordless sudo proves per-command invocation and no persistent
 privileged service, but it does not prove a macOS password prompt or a host
 authorization flow. no host-facing command is enabled by this change.
+
+the disposable run on 2026-11-29 reached `DONE`; logs are under
+`dynject-fork/tools/vm/.local/results/20261129-235734/`. the unprotected
+copy refused its path, the test user could not execute the 0700 helper directly,
+and a read-only plan reported that migration review is required. a fresh
+guest sudo call completed each root transaction. the interrupted install was
+recovered to byte-identical engine hashes, and the final receipt was managed.
+host daemon, loader, plist and config hashes remained unchanged.
