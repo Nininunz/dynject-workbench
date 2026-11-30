@@ -85,3 +85,12 @@ user-writable bundle, and the build is signed ad hoc. they do not authenticate
 the publisher. the current Workbench app is also signed ad hoc and this Mac
 has no valid code-signing identity, so trusted automatic host deployment is
 not enabled.
+
+the disposable run on 2026-11-30 reached `DONE`; logs are under
+`dynject-fork/tools/vm/.local/results/20261130-000202/`. the wrong digest was
+rejected before deployment, the protected copy matched the reviewed digest,
+crash recovery restored identical engine hashes, and the final receipt was
+managed. the host engine hashes stayed unchanged. a read-only macOS
+`osascript ... with administrator privileges` check returned effective uid 0;
+the result does not establish whether a fresh password dialog appeared, since
+macOS may have reused an authorization. no host helper or engine was installed.
