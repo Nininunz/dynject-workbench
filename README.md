@@ -40,7 +40,9 @@ requirements
 - dynject in `/opt/dynject` (`bin/dynjectd`, `etc/dynjectd.conf`, and
   `/Library/LaunchDaemons/com.dynject.dynjectd.plist` if you want it at boot).
   we don't ship it. workbench edits its config and restarts its daemon when you
-  ask; it never installs, updates or patches the engine.
+  ask. the released app does not install the engine; the development source has
+  an opt-in `dw engine install` path that requires a separately reviewed root
+  helper and a one-time administrator action. see `docs/engine-installer-host.md`.
 
 
 the engine

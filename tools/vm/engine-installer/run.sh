@@ -46,6 +46,8 @@ admin_host() {
   sudo -u test sudo -n "$host_helper" "$@"
 }
 sudo -u test "$here/dw" engine plan "$here/assets" > "$results/user-plan.txt" 2>&1 || fail 'unprivileged release plan failed'
+sudo -u test "$here/dw" engine install "$here/assets" > "$results/user-install-dry-run.txt" 2>&1 || fail 'unprivileged install review failed'
+grep -Fq 'dry run; add --yes' "$results/user-install-dry-run.txt" || fail 'install review did not remain read-only'
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'baseline daemon count'
 archive=$(find "$here/assets" -maxdepth 1 -name '*.zip' -print -quit)
 [ -n "$archive" ] || fail 'release archive missing'
@@ -67,14 +69,19 @@ tweak_hashes() { find /opt/dynject/lib/tweaks -type f -exec shasum -a 256 {} + |
 engine_hashes > "$results/before-engine.txt"
 config_before=$(shasum -a 256 /opt/dynject/etc/dynjectd.conf | cut -d ' ' -f 1)
 tweaks_before=$(tweak_hashes)
-if admin_host "$here/assets" > "$results/migration-refusal.log" 2>&1; then
+manifest_digest=$(shasum -a 256 "$here/assets/dynject-engine.json" | cut -d ' ' -f 1)
+if admin_host "$here/assets" --expect-manifest "$manifest_digest" > "$results/migration-refusal.log" 2>&1; then
   fail 'host helper accepted migration without explicit review flag'
 fi
 grep -Fq 'migration review is required' "$results/migration-refusal.log" || fail 'wrong migration refusal'
-if admin_host "$here/assets" --migrate --crash-after-write > "$results/host-fault-refusal.log" 2>&1; then
+if admin_host "$here/assets" --expect-manifest "$manifest_digest" --migrate --crash-after-write > "$results/host-fault-refusal.log" 2>&1; then
   fail 'host helper accepted a VM fault flag'
 fi
 grep -Fq 'invalid installer arguments' "$results/host-fault-refusal.log" || fail 'wrong host fault refusal'
+if admin_host "$here/assets" --expect-manifest "$(printf '0%.0s' {1..64})" --migrate > "$results/manifest-refusal.log" 2>&1; then
+  fail 'host helper accepted a package changed after review'
+fi
+grep -Fq 'package manifest changed after review' "$results/manifest-refusal.log" || fail 'wrong manifest mismatch refusal'
 engine_hashes > "$results/after-host-refusals-engine.txt"
 cmp -s "$results/before-engine.txt" "$results/after-host-refusals-engine.txt" || fail 'host refusal changed engine bytes'
 
@@ -103,7 +110,7 @@ cmp -s "$results/before-engine.txt" "$results/after-recovery-engine.txt" || fail
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'recovery daemon count'
 [ "$("$test_helper")" = ORIGINAL ] || fail 'recovery amfid state'
 
-admin_host "$here/assets" --migrate > "$results/install.log" 2>&1 || fail 'host helper install in VM failed'
+admin_host "$here/assets" --expect-manifest "$manifest_digest" --migrate > "$results/install.log" 2>&1 || fail 'host helper install in VM failed'
 "$here/dw" engine status > "$results/managed-status.txt" 2>&1 || fail 'receipt verification failed'
 grep -Fq 'engine: managed' "$results/managed-status.txt" || fail 'engine is not managed'
 [ "$(shasum -a 256 /opt/dynject/etc/dynjectd.conf | cut -d ' ' -f 1)" = "$config_before" ] || fail 'config changed during install'

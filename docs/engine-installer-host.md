@@ -30,9 +30,14 @@ does not identify a publisher. the reviewed hash and administrator action are
 the initial trust step. after bootstrap, unprivileged Workbench can only ask
 macOS for a one-shot administrator action to run the fixed root-owned helper;
 the helper independently verifies every engine package with the pinned release
-public key. the Workbench command that presents the plan and makes this
-one-shot request is still to be wired; the five-minute tweak authorization
-session will not run engine updates. automatic helper replacement from a
+public key. `dw engine install <assets>` verifies and prints the plan without
+writing anything. after reviewing it, `--yes` requests one administrator
+action through macOS; a modified or unmanaged engine additionally requires
+`--migrate`. the request carries the exact reviewed manifest SHA-256. the root
+helper rejects a changed manifest before touching engine files, and the signed
+manifest fixes the archive SHA-256. `dw` checks the managed receipt and installed
+hashes again after the helper returns. this uses a separate authorization path
+from the five-minute tweak session. automatic helper replacement from a
 download remains disabled.
 
 the host helper and bootstrap script are exercised in the disposable `Dynject
@@ -40,6 +45,12 @@ Test` VM before any host use. the first live update still needs a separate
 review of the current host state, a signed candidate, rollback material, and
 explicit install authorization. the host bootstrap installs only the helper;
 it does not install an engine package.
+
+the `dw` command is implemented in source but not released or installed on the
+host. because the host helper is absent, its `--yes` path refuses before an
+administrator prompt. a VM run verifies the dry-run review and the root helper's
+manifest mismatch refusal; interactive macOS authorization of an engine update
+has not yet been exercised end to end.
 
 the first disposable run reached `DONE` on 2026-11-30; logs are under
 `dynject-fork/tools/vm/.local/results/20261130-002314/`. the production

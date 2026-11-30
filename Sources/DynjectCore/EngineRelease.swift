@@ -237,6 +237,7 @@ public enum EngineRelease {
 
     public struct Package: Sendable {
         public var manifest: Manifest
+        public var manifestSHA256: String
         public var archiveSHA256: String
         public var directory: String
     }
@@ -270,7 +271,8 @@ public enum EngineRelease {
             let bytes = try read(path, limit: Int(maxUnpacked))
             guard sha256Hex(bytes) == manifest.files[name] else { throw refuse("extracted file hash mismatch: \(name)") }
         }
-        return Package(manifest: manifest, archiveSHA256: manifest.archiveSHA256, directory: directory)
+        return Package(manifest: manifest, manifestSHA256: sha256Hex(manifestData),
+                       archiveSHA256: manifest.archiveSHA256, directory: directory)
     }
 
     public enum InstallationState: String, Sendable { case missing, managed, modified, unmanaged }

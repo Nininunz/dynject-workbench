@@ -220,6 +220,7 @@ public enum EngineInstallTransaction {
     /// previous installation was missing. It runs after commit and rollback.
     public static func apply(packageDirectory: String, paths: Paths, publicKey: Data,
                              allowMigration: Bool, workbenchVersion: SemanticVersion,
+                             expectedManifestSHA256: String? = nil,
                              preflight: (String) throws -> Void,
                              restartAndCheck: (String, String?, Bool) throws -> Void,
                              interruptAfterWrite: ((Int) throws -> Void)? = nil) throws -> Result {
@@ -238,6 +239,9 @@ public enum EngineInstallTransaction {
                             to: copied + "/" + name, mode: 0o600, uid: owner, gid: group)
         }
         let manifestData = try regular(copied + "/dynject-engine.json", limit: EngineRelease.maxManifest)
+        if let expectedManifestSHA256, sha256Hex(manifestData) != expectedManifestSHA256 {
+            throw fail("package manifest changed after review")
+        }
         let signature = try regular(copied + "/dynject-engine.json.sig", limit: 64)
         let manifest = try EngineRelease.verifyManifest(manifestData, signature: signature, publicKey: publicKey)
         let archiveData = try regular((packageDirectory as NSString).appendingPathComponent(manifest.archiveName), limit: EngineRelease.maxArchive)

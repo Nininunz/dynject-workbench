@@ -74,8 +74,11 @@ the file immediately after writing to verify it matches the pinned public key.
 there is no Time Machine destination or external volume configured, so an
 off-Mac copy is still needed before publishing a release.
 
-the VM-only root installer prototype and its rollback test are described in
-[engine-installer-vm.md](engine-installer-vm.md). it is not a host installer.
+the VM installer, journal and rollback tests are described in
+[engine-installer-vm.md](engine-installer-vm.md). a separate host helper and
+one-shot `dw engine install` request are prepared in source and described in
+[engine-installer-host.md](engine-installer-host.md). neither the host helper nor
+the new `dw` command is installed on the Mac.
 
 ## audit of the contract before implementation
 

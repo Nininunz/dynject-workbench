@@ -12,6 +12,15 @@ final class EngineReleaseTests: XCTestCase {
         XCTAssertEqual(sha256Hex(pinned), "1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba")
     }
 
+    func testOneShotInstallCommandBindsManifestAndQuotesPath() throws {
+        let digest = String(repeating: "a", count: 64)
+        let command = try EngineInstallAuthorization.command(assets: "/tmp/it's here", manifestSHA256: digest, migrate: true)
+        XCTAssertEqual(command, "'/Library/PrivilegedHelperTools/com.dynject.engine-install' '/tmp/it'\\''s here' '--expect-manifest' '\(digest)' '--migrate'")
+        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "relative", manifestSHA256: digest, migrate: false))
+        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "/tmp/new\nline", manifestSHA256: digest, migrate: false))
+        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "/tmp/ok", manifestSHA256: "short", migrate: false))
+    }
+
     private func fixture(version: String = "0.1.0-alpha.1") throws -> (Data, Data, Data) {
         var zip = ZipBuilder()
         var hashes: [String: String] = [:]
@@ -45,6 +54,7 @@ final class EngineReleaseTests: XCTestCase {
         try signature.write(to: root.appendingPathComponent("dynject-engine.json.sig"))
         try archive.write(to: root.appendingPathComponent(manifest.archiveName))
         let package = try EngineRelease.verifyLocalPackage(at: root.path, publicKey: key.publicKey.rawRepresentation)
+        XCTAssertEqual(package.manifestSHA256, sha256Hex(data))
         XCTAssertEqual(package.archiveSHA256, sha256Hex(archive))
     }
 
@@ -107,7 +117,8 @@ final class EngineReleaseTests: XCTestCase {
         try signature.write(to: receipt.appendingPathComponent("dynject-engine.json.sig"))
         XCTAssertEqual(state().state, .managed)
         let manifest = try EngineRelease.verifyManifest(data, signature: signature, publicKey: publicKey)
-        let package = EngineRelease.Package(manifest: manifest, archiveSHA256: sha256Hex(archive), directory: root.path)
+        let package = EngineRelease.Package(manifest: manifest, manifestSHA256: sha256Hex(data),
+                                            archiveSHA256: sha256Hex(archive), directory: root.path)
         XCTAssertThrowsError(try EngineRelease.plan(package, installation: state(), currentBuild: "26B131",
                                                    workbenchVersion: SemanticVersion("0.1.17")!))
         try Data("modified".utf8).write(to: URL(fileURLWithPath: paths["dynjectd"]!))
@@ -182,6 +193,11 @@ final class EngineReleaseTests: XCTestCase {
         }
         let first = try package("0.1.0-alpha.1")
         let second = try package("0.1.0-alpha.2")
+        XCTAssertThrowsError(try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
+            publicKey: key.publicKey.rawRepresentation, allowMigration: false,
+            workbenchVersion: SemanticVersion("0.1.17")!, expectedManifestSHA256: String(repeating: "0", count: 64),
+            preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after manifest mismatch") }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.files["dynjectd"]!))
         let fresh = try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
                                                        publicKey: key.publicKey.rawRepresentation,
                                                        allowMigration: false, workbenchVersion: SemanticVersion("0.1.17")!,

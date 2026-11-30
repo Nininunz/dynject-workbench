@@ -134,8 +134,12 @@ private static func restartAndCheck(configBefore: String?, wasMissing: Bool, ver
         let recoveryOnly = args == ["--recover"]
         let vmFault = mode == .vm && args.count == 3 &&
             ["--fail-after-restart", "--crash-after-write"].contains(args[2])
+        let hostInstall = mode == .host && (args.count == 3 || args.count == 4) &&
+            args[1] == "--expect-manifest" && args[2].count == 64 &&
+            args[2].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) &&
+            (args.count == 3 || args[3] == "--migrate")
         let install = !args.isEmpty && args[0].hasPrefix("/") &&
-            ((mode == .host && (args.count == 1 || (args.count == 2 && args[1] == "--migrate"))) ||
+            (hostInstall ||
              (mode == .vm && (args.count == 2 || vmFault) && args[1] == "--migrate"))
         guard recoveryOnly || install else { refuse("invalid installer arguments") }
         guard getuid() == 0, geteuid() == 0 else { refuse("root is required") }
@@ -159,7 +163,8 @@ private static func restartAndCheck(configBefore: String?, wasMissing: Bool, ver
             for backup in recovered { print("RECOVERED: \(backup)") }
             if recoveryOnly { print("OK: recovery scan complete"); return }
             let result = try EngineInstallTransaction.apply(packageDirectory: args[0], paths: .init(), publicKey: key,
-                allowMigration: args.contains("--migrate"), workbenchVersion: version, preflight: preflight,
+                allowMigration: args.contains("--migrate"), workbenchVersion: version,
+                expectedManifestSHA256: hostInstall ? args[2] : nil, preflight: preflight,
                 restartAndCheck: { helper, config, missing in
                     try restartAndCheck(configBefore: config, wasMissing: missing, verifiedHelper: helper)
                     healthRuns += 1

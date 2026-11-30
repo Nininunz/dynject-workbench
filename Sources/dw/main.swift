@@ -205,7 +205,8 @@ default:
       dw config apply <new.conf> [--yes]
       dw menu publish                   republish MenuLoader's list from the installed manifests
       dw doctor [--apis] [--json] [--quiet]   check the setup (read-only); --apis: private apis after a macos update
-      dw engine status | check [--prerelease] | plan <local-assets-directory>   read-only engine release review
+      dw engine status | check [--prerelease] | plan <assets>   read-only engine release review
+      dw engine install <assets> [--yes] [--migrate]           reviewed one-shot engine install
       dw why <tweak> <app> [--no-log] [--json]   why a tweak does or doesn't load into an app (read-only)
       dw hooks <app> [--scan] [--json]   what the tweaks in a running app have hooked, and clashes (read-only)
       dw inspect <app> [--pick | --tree | --stop]   drive Inspector in an app, background apps included
