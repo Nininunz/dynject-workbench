@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build a signed candidate and test rollback + install in the disposable Dynject Test VM.
 set -euo pipefail
+[ "$#" -le 1 ] || { echo 'usage: test.sh [--interactive-auth]' >&2; exit 2; }
+case "${1:-}" in ''|--interactive-auth) ;; *) echo 'usage: test.sh [--interactive-auth]' >&2; exit 2 ;; esac
 here=$(cd "$(dirname "$0")" && pwd)
 workbench=$(cd "$here/../../.." && pwd)
 engine=$(cd "$workbench/../dynject-fork" && pwd)
@@ -19,8 +21,10 @@ cp "$here/run.sh" "$here/deploy.sh" "$workbench/tools/engine-installer/bootstrap
 cp "$workbench/.build/debug/DynjectEngineInstallVM" "$workbench/.build/debug/dw" "$work/package/"
 cp "$workbench/.build/release/DynjectEngineInstall" "$work/package/"
 cp "$work/built-assets"/* "$work/package/assets/"
+if [ "${1:-}" = --interactive-auth ]; then touch "$work/package/interactive-auth"; fi
 (cd "$work/package" && shasum -a 256 DynjectEngineInstallVM | cut -d ' ' -f 1 > helper-vm.sha256 &&
   shasum -a 256 DynjectEngineInstall | cut -d ' ' -f 1 > helper-host.sha256 &&
   shasum -a 256 run.sh deploy.sh bootstrap-host.sh helper-vm.sha256 helper-host.sha256 DynjectEngineInstallVM DynjectEngineInstall dw assets/* > SHA256SUMS &&
+  if [ -f interactive-auth ]; then shasum -a 256 interactive-auth >> SHA256SUMS; fi &&
   shasum -a 256 -s -c SHA256SUMS)
 "$engine/tools/vm/run.sh" "$work/package"
