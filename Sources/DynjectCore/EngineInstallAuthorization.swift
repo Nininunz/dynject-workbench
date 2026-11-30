@@ -6,18 +6,23 @@ import Foundation
 public enum EngineInstallAuthorization {
     public static let helperPath = "/Library/PrivilegedHelperTools/com.dynject.engine-install"
 
-    public static func command(assets: String, manifestSHA256: String, migrate: Bool) throws -> String {
+    public static func command(assets: String, manifestSHA256: String,
+                               currentFingerprint: String, migrate: Bool) throws -> String {
         guard assets.hasPrefix("/"), assets.utf8.allSatisfy({ $0 >= 32 && $0 != 127 }),
               manifestSHA256.count == 64,
-              manifestSHA256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+              manifestSHA256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              currentFingerprint.count == 64,
+              currentFingerprint.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
             throw EngineRelease.Failure.refused("invalid engine install request")
         }
-        var parts = [helperPath, assets, "--expect-manifest", manifestSHA256]
+        var parts = [helperPath, assets, "--expect-manifest", manifestSHA256,
+                     "--expect-current", currentFingerprint]
         if migrate { parts.append("--migrate") }
         return parts.map(shellQuote).joined(separator: " ")
     }
 
-    public static func request(assets: String, manifestSHA256: String, migrate: Bool,
+    public static func request(assets: String, manifestSHA256: String,
+                               currentFingerprint: String, migrate: Bool,
                                version: SemanticVersion) throws -> String {
         for path in ["/Library", "/Library/PrivilegedHelperTools", helperPath] {
             var info = stat()
@@ -27,7 +32,8 @@ public enum EngineInstallAuthorization {
                 throw EngineRelease.Failure.refused("the reviewed root engine helper is not installed")
             }
         }
-        let reviewedCommand = try command(assets: assets, manifestSHA256: manifestSHA256, migrate: migrate)
+        let reviewedCommand = try command(assets: assets, manifestSHA256: manifestSHA256,
+                                           currentFingerprint: currentFingerprint, migrate: migrate)
         let prompt = "Install reviewed Dynject engine \(version)? This one administrator action replaces engine files, restarts the daemon, and keeps a rollback backup."
         let out = try ProcessRunner.run("/usr/bin/osascript", [
             "-e", "on run argv",

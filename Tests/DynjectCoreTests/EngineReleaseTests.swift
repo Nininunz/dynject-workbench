@@ -14,11 +14,12 @@ final class EngineReleaseTests: XCTestCase {
 
     func testOneShotInstallCommandBindsManifestAndQuotesPath() throws {
         let digest = String(repeating: "a", count: 64)
-        let command = try EngineInstallAuthorization.command(assets: "/tmp/it's here", manifestSHA256: digest, migrate: true)
-        XCTAssertEqual(command, "'/Library/PrivilegedHelperTools/com.dynject.engine-install' '/tmp/it'\\''s here' '--expect-manifest' '\(digest)' '--migrate'")
-        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "relative", manifestSHA256: digest, migrate: false))
-        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "/tmp/new\nline", manifestSHA256: digest, migrate: false))
-        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "/tmp/ok", manifestSHA256: "short", migrate: false))
+        let command = try EngineInstallAuthorization.command(assets: "/tmp/it's here", manifestSHA256: digest,
+                                                              currentFingerprint: digest, migrate: true)
+        XCTAssertEqual(command, "'/Library/PrivilegedHelperTools/com.dynject.engine-install' '/tmp/it'\\''s here' '--expect-manifest' '\(digest)' '--expect-current' '\(digest)' '--migrate'")
+        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "relative", manifestSHA256: digest, currentFingerprint: digest, migrate: false))
+        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "/tmp/new\nline", manifestSHA256: digest, currentFingerprint: digest, migrate: false))
+        XCTAssertThrowsError(try EngineInstallAuthorization.command(assets: "/tmp/ok", manifestSHA256: "short", currentFingerprint: digest, migrate: false))
     }
 
     private func fixture(version: String = "0.1.0-alpha.1") throws -> (Data, Data, Data) {
@@ -197,6 +198,13 @@ final class EngineReleaseTests: XCTestCase {
             publicKey: key.publicKey.rawRepresentation, allowMigration: false,
             workbenchVersion: SemanticVersion("0.1.17")!, expectedManifestSHA256: String(repeating: "0", count: 64),
             preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after manifest mismatch") }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.files["dynjectd"]!))
+        let firstManifest = try Data(contentsOf: URL(fileURLWithPath: first + "/dynject-engine.json"))
+        XCTAssertThrowsError(try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
+            publicKey: key.publicKey.rawRepresentation, allowMigration: false,
+            workbenchVersion: SemanticVersion("0.1.17")!, expectedManifestSHA256: sha256Hex(firstManifest),
+            expectedInstallationFingerprint: String(repeating: "0", count: 64),
+            preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after current-state mismatch") }))
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.files["dynjectd"]!))
         let fresh = try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
                                                        publicKey: key.publicKey.rawRepresentation,

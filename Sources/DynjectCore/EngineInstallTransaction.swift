@@ -221,6 +221,7 @@ public enum EngineInstallTransaction {
     public static func apply(packageDirectory: String, paths: Paths, publicKey: Data,
                              allowMigration: Bool, workbenchVersion: SemanticVersion,
                              expectedManifestSHA256: String? = nil,
+                             expectedInstallationFingerprint: String? = nil,
                              preflight: (String) throws -> Void,
                              restartAndCheck: (String, String?, Bool) throws -> Void,
                              interruptAfterWrite: ((Int) throws -> Void)? = nil) throws -> Result {
@@ -249,6 +250,10 @@ public enum EngineInstallTransaction {
         let package = try EngineRelease.verifyLocalPackage(at: copied, publicKey: publicKey)
         let installed = EngineRelease.inspectInstallation(publicKey: publicKey, paths: paths.files,
                                                            receiptDirectory: paths.receiptDirectory, configPath: paths.config)
+        if let expectedInstallationFingerprint,
+           EngineRelease.installationFingerprint(installed) != expectedInstallationFingerprint {
+            throw fail("installed engine changed after review")
+        }
         _ = try EngineRelease.plan(package, installation: installed,
                                    currentBuild: EngineRelease.currentBuild(), workbenchVersion: workbenchVersion)
         if installed.state == .modified || installed.state == .unmanaged {
@@ -265,6 +270,12 @@ public enum EngineInstallTransaction {
             guard sha256Hex(try regular(folder + "/" + name)) == manifest.files[name] else { throw fail("extracted file changed: \(name)") }
         }
         try preflight(folder)
+
+        let stillInstalled = EngineRelease.inspectInstallation(publicKey: publicKey, paths: paths.files,
+                                                                receiptDirectory: paths.receiptDirectory, configPath: paths.config)
+        guard EngineRelease.installationFingerprint(stillInstalled) == EngineRelease.installationFingerprint(installed) else {
+            throw fail("installed engine changed during install preparation")
+        }
 
         let existingConfig = try snapshot(paths.config)
         let configBefore = existingConfig.data.map(sha256Hex)

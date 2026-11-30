@@ -33,10 +33,11 @@ the helper independently verifies every engine package with the pinned release
 public key. `dw engine install <assets>` verifies and prints the plan without
 writing anything. after reviewing it, `--yes` requests one administrator
 action through macOS; a modified or unmanaged engine additionally requires
-`--migrate`. the request carries the exact reviewed manifest SHA-256. the root
-helper rejects a changed manifest before touching engine files, and the signed
-manifest fixes the archive SHA-256. `dw` checks the managed receipt and installed
-hashes again after the helper returns. this uses a separate authorization path
+`--migrate`. the request carries the reviewed manifest SHA-256 and a fingerprint
+of the current engine files, config, state and version. the root helper rejects
+either side changing before it touches engine files; the signed manifest fixes
+the archive SHA-256. `dw` checks the managed receipt and installed hashes again
+after the helper returns. this uses a separate authorization path
 from the five-minute tweak session. automatic helper replacement from a
 download remains disabled.
 
@@ -49,8 +50,8 @@ it does not install an engine package.
 the `dw` command is implemented in source but not released or installed on the
 host. because the host helper is absent, its `--yes` path refuses before an
 administrator prompt. a VM run verifies the dry-run review and the root helper's
-manifest mismatch refusal; interactive macOS authorization of an engine update
-has not yet been exercised end to end.
+manifest and current-state mismatch refusals; interactive macOS authorization
+of an engine update has not yet been exercised end to end.
 
 the first disposable run reached `DONE` on 2026-11-30; logs are under
 `dynject-fork/tools/vm/.local/results/20261130-002314/`. the production

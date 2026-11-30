@@ -284,6 +284,14 @@ public enum EngineRelease {
         public var detail: String
     }
 
+    /// Stable digest of the installed state shown during review, including missing files.
+    public static func installationFingerprint(_ installation: Installation) -> String {
+        let components = [installation.state.rawValue, installation.version?.description ?? "absent",
+                          installation.configSHA256 ?? "absent"] +
+            installedPaths.keys.sorted().map { "\($0):\(installation.hashes[$0] ?? "absent")" }
+        return sha256Hex(Data(components.joined(separator: "\n").utf8))
+    }
+
     /// The four files determining engine identity. The example and license do not determine managed state.
     public static let installedPaths: [String: String] = [
         "dynjectd": "/opt/dynject/bin/dynjectd",

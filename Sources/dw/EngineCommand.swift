@@ -14,6 +14,7 @@ func engineCommand(_ args: [String]) {
         if let version = state.version { print("version: \(version)") }
         for name in state.hashes.keys.sorted() { print("\(name): \(state.hashes[name]!)") }
         print("config SHA-256: \(state.configSHA256 ?? "absent or unreadable")")
+        print("installation SHA-256: \(EngineRelease.installationFingerprint(state))")
     case "plan":
         guard args.count == 2 else { engineUsage() }
         guard let key = EngineRelease.pinnedPublicKey else { fail("engine release public key is not pinned yet; no package can be trusted") }
@@ -24,6 +25,7 @@ func engineCommand(_ args: [String]) {
             guard let version = SemanticVersion(WorkbenchInfo.version) else { fail("invalid Workbench version") }
             print(try EngineRelease.plan(package, installation: installed, currentBuild: build, workbenchVersion: version))
             print("manifest SHA-256: \(package.manifestSHA256)")
+            print("current installation SHA-256: \(EngineRelease.installationFingerprint(installed))")
             for name in installed.hashes.keys.sorted() { print("current \(name) SHA-256: \(installed.hashes[name]!)") }
         } catch { fail(error.localizedDescription) }
     case "install":
@@ -42,6 +44,7 @@ func engineCommand(_ args: [String]) {
                                               currentBuild: EngineRelease.currentBuild(), workbenchVersion: version)
             print(plan)
             print("manifest SHA-256: \(package.manifestSHA256)")
+            print("current installation SHA-256: \(EngineRelease.installationFingerprint(installed))")
             for name in installed.hashes.keys.sorted() { print("current \(name) SHA-256: \(installed.hashes[name]!)") }
             guard args.contains("--yes") else { print("dry run; add --yes after reviewing this plan"); return }
             let migrate = args.contains("--migrate")
@@ -50,7 +53,9 @@ func engineCommand(_ args: [String]) {
             }
             print("asking for one administrator authorization for this exact signed manifest…")
             let output = try EngineInstallAuthorization.request(assets: assets,
-                manifestSHA256: package.manifestSHA256, migrate: migrate, version: package.manifest.version)
+                manifestSHA256: package.manifestSHA256,
+                currentFingerprint: EngineRelease.installationFingerprint(installed),
+                migrate: migrate, version: package.manifest.version)
             print(output)
             let after = EngineRelease.inspectInstallation(publicKey: key)
             guard after.state == .managed, after.version == package.manifest.version,
