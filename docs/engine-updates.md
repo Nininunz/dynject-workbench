@@ -76,9 +76,12 @@ off-Mac copy is still needed before publishing a release.
 
 the VM installer, journal and rollback tests are described in
 [engine-installer-vm.md](engine-installer-vm.md). a separate host helper and
-one-shot `dw engine install` request are prepared in source and described in
-[engine-installer-host.md](engine-installer-host.md). neither the host helper nor
-the new `dw` command is installed on the Mac.
+one-shot `dw engine install` request are described in
+[engine-installer-host.md](engine-installer-host.md). the reviewed host helper
+is installed on the Mac. the new `dw` command is built from source but not
+installed. a signed candidate and read-only host plan are staged under
+`notes/engine-release-review-2026-11-30-alpha1/`; no live engine update has
+been made through this workflow.
 
 ## audit of the contract before implementation
 

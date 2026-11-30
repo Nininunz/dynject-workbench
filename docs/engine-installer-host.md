@@ -1,8 +1,8 @@
 # host engine helper, manual trust bootstrap
 
-status, 2026-11-30: source prepared for a one-time manual bootstrap. do not
-install it on the host without the owner's separate `install it` instruction.
-no host helper or engine update has been installed by this workflow.
+status, 2026-11-30: the reviewed helper is installed on the host after the
+owner's separate authorization. no engine update has been installed by this
+workflow.
 
 `DynjectEngineInstall` is a separate fixed-path root executable at
 `/Library/PrivilegedHelperTools/com.dynject.engine-install`. it shares the
@@ -48,8 +48,7 @@ explicit install authorization. the host bootstrap installs only the helper;
 it does not install an engine package.
 
 the `dw` command is implemented in source but not released or installed on the
-host. because the host helper is absent, its `--yes` path refuses before an
-administrator prompt. the VM runs verify the dry-run review, the root helper's
+host. the VM runs verify the dry-run review, the root helper's
 manifest and current-state mismatch refusals, and the final one-shot macOS
 administrator authorization through `dw`.
 
@@ -90,5 +89,21 @@ release`. the signed receipt matched the installed files. the same run checked
 the wrong manifest and current-state refusals, rollback, crash recovery, config
 and tweak preservation, one daemon, and `amfid ORIGINAL`. the VM was stopped
 and discarded. host engine hashes were unchanged and the host helper remains
-absent. this validates the interactive guest path; the first host bootstrap and
-live engine update still require separate review and authorization.
+absent at the time. this validates the interactive guest path; the first host
+bootstrap and live engine update each require separate review and authorization.
+
+after separate host authorization, the owner ran the exact-hash bootstrap. it
+reported success for SHA-256
+`65993a457720319ad55186a73c6f43aaffacbb6d70c9ee24210e6570a528cc9c`.
+the installed helper is root:wheel, mode 0700. the host daemon, loader, plist,
+and config hashes remained unchanged. the helper's bytes were checked by the
+root bootstrap script; its 0700 mode prevents unprivileged re-reading.
+
+a Keychain-signed `0.1.0-alpha.1` candidate and host plan are under
+`notes/engine-release-review-2026-11-30-alpha1/`. the manifest and archive
+hashes match the VM-tested candidate. the host plan reports `modified` because
+the current engine has no signed receipt or `amfid_state`, so its first managed
+update requires explicit `--migrate` review and a separate live install
+authorization. the candidate's daemon, loader, and plist hashes match the
+currently installed bytes; the updater still restarts the daemon and keeps a
+rollback backup. no live engine update has been run.
