@@ -116,7 +116,16 @@ cmp -s "$results/before-engine.txt" "$results/after-recovery-engine.txt" || fail
 [ "$(pgrep -x dynjectd | wc -l | tr -d ' ')" = 1 ] || fail 'recovery daemon count'
 [ "$("$test_helper")" = ORIGINAL ] || fail 'recovery amfid state'
 
-admin_host "$here/assets" --expect-manifest "$manifest_digest" --expect-current "$current_fingerprint" --migrate > "$results/install.log" 2>&1 || fail 'host helper install in VM failed'
+launchctl asuser 501 sudo -u test "$here/dw" engine install "$here/assets" --yes --migrate > "$results/install.log" 2>&1 &
+auth_pid=$!
+(sleep 180; kill "$auth_pid" 2>/dev/null || true) >/dev/null 2>&1 &
+watch_pid=$!
+if ! wait "$auth_pid"; then
+  kill "$watch_pid" 2>/dev/null || true
+  fail 'one-shot Workbench administrator install failed or timed out'
+fi
+kill "$watch_pid" 2>/dev/null || true
+grep -Fq 'verified: managed engine' "$results/install.log" || fail 'dw did not verify the installed receipt'
 "$here/dw" engine status > "$results/managed-status.txt" 2>&1 || fail 'receipt verification failed'
 grep -Fq 'engine: managed' "$results/managed-status.txt" || fail 'engine is not managed'
 [ "$(shasum -a 256 /opt/dynject/etc/dynjectd.conf | cut -d ' ' -f 1)" = "$config_before" ] || fail 'config changed during install'
