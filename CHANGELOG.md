@@ -4,6 +4,15 @@ changelog
 newest first. for testers; the commit log has the details.
 
 
+unreleased
+----------
+
+- `dw repo inspect <https-index-url | local-json-file>` gives a read-only
+  preview of a bounded, untrusted tweak catalog. it saves no repository and
+  downloads or installs no tweak. the v1 format is in
+  `docs/tweak-repositories.md`.
+
+
 0.1.18 (2026-11-30, source tag public; installed locally)
 -------------------------------------
 

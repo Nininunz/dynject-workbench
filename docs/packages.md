@@ -6,7 +6,8 @@ VM, a package marked as downloaded installed and loaded (no quarantine on the in
 mode), its origin showed in `dw tweak list`, and an update signed by someone else was refused. Double-click and
 drag-and-drop are built too (Workbench owns the `.dwtweak` type). A proposed
 repository contract is in [tweak-repositories.md](tweak-repositories.md);
-repository code and update checks are not built yet. It builds on
+the read-only repository parser and CLI preview are built; subscriptions,
+downloads, and update checks are not built yet. It builds on
 [install approval](install-approval.md).
 
 ## Why

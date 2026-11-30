@@ -1,8 +1,9 @@
 # tweak repositories (v1 contract)
 
-status: contract only. Workbench does not yet subscribe to tweak repositories or
-check them for updates. this is separate from the first-party signed engine
-release feed in [engine-updates.md](engine-updates.md).
+status: the contract, bounded read-only parser and `dw repo inspect` preview
+are built. Workbench does not yet subscribe to tweak repositories, download
+their packages, or check them for updates. this is separate from the
+first-party signed engine release feed in [engine-updates.md](engine-updates.md).
 
 ## purpose and trust
 
@@ -47,7 +48,8 @@ repository and package `name` and `summary` are unverified display text, not
 publisher identity. `identifier` follows the existing tweak manifest's
 letters, digits, dots and hyphens rule, starts with
 a letter or digit, and is at most 255 bytes. `version` uses Workbench's exact
-`MAJOR.MINOR.PATCH[-PRERELEASE]` parser. each `(identifier, version)` pair is
+`MAJOR.MINOR.PATCH[-PRERELEASE]` parser and is at most 120 UTF-8 bytes. each
+`(identifier, version)` pair is
 unique within the index. the index is at most 1 MiB, contains at most 2,000
 package entries, and has no strings with control characters. names are at most
 120 UTF-8 bytes, summaries at most 500 bytes, and URLs at most 2,048 bytes.
@@ -88,10 +90,12 @@ design, not a quiet extension of this format.
 
 ## milestones
 
-1. this contract and a review against the existing package and install rules.
-2. bounded read-only index parser and fetcher, with local fixtures for bad
-   fields, duplicate keys, version ties, and changed responses. show a CLI
-   preview; do not save subscriptions or download packages yet.
+1. done: this contract and a review against the existing package and install
+   rules.
+2. done: bounded read-only index parser and HTTPS fetcher, with tests for bad
+   fields, duplicate keys, version ties, and size limits. `dw repo inspect`
+   previews a local JSON file or HTTPS index; it saves no subscription and
+   downloads no package.
 3. user-managed subscriptions and read-only update listing, including last
    successful fetch time, errors, and prerelease choice.
 4. package download into the existing review, with exact size and hash checks,
@@ -118,3 +122,24 @@ trust. v1 avoids implying that a signed catalog makes tweak code safe. the
 tradeoff is that repository owners can change their listings; each install
 still requires a fresh byte check and human review. this contract should be
 revisited before background downloads or unattended installs are considered.
+
+## parser audit
+
+the parser checks duplicate keys before Foundation's JSON decoder, rejects
+unknown fields and fractional size fields, and limits the complete index to
+1 MiB. the HTTPS path uses curl with a 25 s total limit, five HTTPS-only
+redirects, and a post-download byte check. `dw repo inspect` did not touch
+installed tweaks or config in its local fixture smoke. its live HTTPS smoke
+fetched the public Workbench README and refused it as non-index data.
+
+the duplicate-key scanner currently duplicates the engine release parser's
+small scanner. sharing it would touch the already released engine verifier;
+the isolated copy keeps this repository milestone reviewable. a later
+refactor should preserve both sets of malformed-JSON tests. the index remains
+untrusted even when it parses successfully. the next milestone should keep
+subscriptions and update listing read-only.
+
+the four targeted repository tests and the full Swift suite passed (399 tests,
+one skipped) with normal macOS access. the first full run under restricted
+filesystem access failed in unrelated preferences, signing, and temporary-file
+tests; the same suite passed when those macOS facilities were available.
