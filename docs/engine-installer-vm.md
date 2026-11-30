@@ -36,6 +36,12 @@ checks that `--recover` restores the old hashes and daemon health. it changes
 the disposable baseline daemon's ad hoc signing identifier so the candidate
 really replaces different daemon bytes.
 
+the disposable run on 2026-11-29 reached `DONE`; detailed logs are under
+`dynject-fork/tools/vm/.local/results/20261129-235404/`. the before and
+after-recovery engine hash lists match exactly. `recovery.log` reports one
+recovered pending transaction, and the final `dw engine status` reports a
+managed engine. host daemon, loader, plist and config hashes remained unchanged.
+
 audit: the journal closes the process-kill gap exercised by the sandbox and VM
 tests. this remains **VM only**. a physical power-loss test has not been run;
 root-owned helper deployment and one-shot administrator authorization are still
