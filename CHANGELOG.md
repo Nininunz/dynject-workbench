@@ -8,8 +8,8 @@ unreleased
 ----------
 
 
-0.1.23 (prepared locally)
--------------------------
+0.1.23 (2026-11-30)
+-------------------
 
 - put the workbench update command in the app-info menu group with About. in
   0.1.22, replacing that group hid the command and its shortcut. a disposable
