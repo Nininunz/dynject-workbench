@@ -8,8 +8,8 @@ unreleased
 ----------
 
 
-0.1.22 (prepared locally)
--------------------------
+0.1.22 (2026-11-30)
+-------------------
 
 - workbench now includes a manual sparkle update path when a release feed and
   public key are supplied at build time. a disposable vm completed a signed
@@ -19,7 +19,7 @@ unreleased
   a public release asset has been verified. a production-key signed update
   completed in the disposable vm. the final Developer ID signed, notarized,
   stapled archive also updated and relaunched in a fresh disposable vm;
-  gatekeeper accepted the installed app. public distribution is still pending.
+  gatekeeper accepted the installed app.
 
 
 0.1.21 (2026-11-30)

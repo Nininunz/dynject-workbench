@@ -11,7 +11,8 @@ the app bundles sparkle 2.10.1. the build script accepts
 both are present, the app menu offers "check for workbench updates…". checks
 and installs are manual: scheduled checks and automatic installs are disabled.
 without those build values, the updater is inactive and the menu item is
-hidden. the published 0.1.21 build has no app update feed or key.
+hidden. the 0.1.21 build has no app update feed or key, so moving from 0.1.21
+to 0.1.22 requires a manual app install.
 
 the normal feed must use https. localhost http is reserved for disposable vm
 trials and additionally requires `WORKBENCH_UPDATE_ALLOW_LOCALHOST=1` at
@@ -26,9 +27,10 @@ signed feeds and signature verification before archive extraction.
 
 the production feed URL is
 `https://raw.githubusercontent.com/Nininunz/dynject-workbench/main/updates/appcast.xml`.
-the tracked feed is signed and empty, so it advertises no unpublished archive.
-it becomes available only after this commit is pushed. github release assets
-will hold the zip archives at the urls made by the staging script.
+the tracked feed starts signed and empty, so it advertises no unpublished
+archive. activate it only after the matching github release asset is public.
+github release assets hold the zip archives at the urls made by the staging
+script.
 
 ## release staging and activation
 
@@ -93,7 +95,7 @@ independently confirmed.
 
 ## 0.1.22 signed-feed vm trial
 
-the 0.1.22 source is committed locally, with build number 23. an initial
+the 0.1.22 source uses build number 23. an initial
 Developer ID signed archive and signed appcast were staged for the vm. that
 archive's sha-256 is
 `d6a2431f70948be46fdba514dfb6dd2375006a0aabe83cbbeaf850d647b93417`.
@@ -103,7 +105,7 @@ accepted notarization submission `3e3d6998-9ae3-4922-b46f-ff4fa9f017a9`.
 stapling and validation passed. the final archive at
 `build/workbench-update-stage/v0.1.22/Dynject-Workbench-0.1.22.zip` has sha-256
 `e432d1d477dd1f7eacfd77aa7e423c71d70de7e046b2c3d91a7756ecce539e88`.
-it remains unpublished.
+the verified archive was reserved for the v0.1.22 release.
 
 a fresh disposable `Dynject Test` guest updated from a temporary 0.1.21 app
 using a localhost signed appcast that referenced the exact final archive.
