@@ -179,6 +179,7 @@ final class WorkbenchModel {
     let safeMode: SafeModeModel
     let bridge: BridgeModel
     let engineUpdates: EngineUpdateModel
+    let repositories: TweakRepositoriesModel
     /// Crash reports "opened" during a smoke test, which never launches Console.
     private(set) var openedReports: [String] = []
     @ObservationIgnored private var appIcons: [String: NSImage] = [:]
@@ -217,6 +218,7 @@ final class WorkbenchModel {
         engineUpdates = EngineUpdateModel(enabled: !env.fixtureMode && !env.isolatesSafeMode &&
             !env.isolatesRespring && env.smokeTestReportDirectory == nil &&
             env.dwBinaryOverride == nil)
+        repositories = TweakRepositoriesModel(file: env.repositoryStoreFile)
         respring = RespringModel(env: env)
         associations = associationStore.load()
         reloadConfig()

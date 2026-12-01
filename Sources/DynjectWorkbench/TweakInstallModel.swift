@@ -117,7 +117,7 @@ extension WorkbenchModel {
             return
         }
         do {
-            let store = try TweakRepositorySubscriptions()
+            let store = try TweakRepositorySubscriptions(file: env.repositoryStoreFile)
             guard let subscription = store.subscriptions.first(where: { $0.url == repositoryURL }),
                   let entry = subscription.index?.packages.first(where: {
                       $0.identifier == identifier && $0.version == version

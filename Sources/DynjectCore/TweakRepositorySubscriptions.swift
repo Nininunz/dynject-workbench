@@ -105,9 +105,12 @@ public struct TweakRepositorySubscriptions {
     }
 
     /// A failed fetch records its error while preserving the last valid index and fetch time.
-    public mutating func refresh(fetcher: (URL, Int) throws -> Data, now: Date = Date()) throws {
+    public mutating func refresh(fetcher: (URL, Int) throws -> Data, now: Date = Date(),
+                                 shouldContinue: () -> Bool = { true },
+                                 progress: (Int, Int) -> Void = { _, _ in }) throws {
         var updated = records
         for offset in updated.indices {
+            guard shouldContinue() else { break }
             let url = URL(string: updated[offset].url)!
             do {
                 let bytes = try fetcher(url, TweakRepository.maxIndexBytes)
@@ -123,11 +126,14 @@ public struct TweakRepositorySubscriptions {
             }
             try save(updated)
             records = updated
+            progress(offset + 1, updated.count)
         }
     }
 
-    public mutating func refresh(now: Date = Date()) throws {
-        try refresh(fetcher: TweakRepository.fetchIndexData, now: now)
+    public mutating func refresh(now: Date = Date(), shouldContinue: () -> Bool = { true },
+                                 progress: (Int, Int) -> Void = { _, _ in }) throws {
+        try refresh(fetcher: TweakRepository.fetchIndexData, now: now,
+                    shouldContinue: shouldContinue, progress: progress)
     }
 
     /// Versions are candidates only. Package identity and bytes are checked later by the install review.
@@ -149,5 +155,14 @@ public struct TweakRepositorySubscriptions {
                 ? a.repositoryURL.absoluteString < b.repositoryURL.absoluteString
                 : a.entry.identifier < b.entry.identifier
         }
+    }
+
+    /// A manifest alone does not establish that the tweak is currently installed.
+    public static func installedVersions(manifests: [TweakManifest], locations: TweakLocations) -> [String: SemanticVersion] {
+        Dictionary(manifests.compactMap { manifest -> (String, SemanticVersion)? in
+            guard FileManager.default.fileExists(atPath: locations.filePath(forDylib: manifest.dylib)),
+                  let text = manifest.version, let version = SemanticVersion(text) else { return nil }
+            return (manifest.id, version)
+        }, uniquingKeysWith: { first, _ in first })
     }
 }

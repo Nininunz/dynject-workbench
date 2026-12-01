@@ -1,0 +1,230 @@
+import DynjectCore
+import SwiftUI
+
+struct RepositoryReviewRequest {
+    let repositoryURL: URL
+    let identifier: String
+    let version: SemanticVersion
+}
+
+struct TweakRepositoriesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var model: WorkbenchModel
+    var onReview: (RepositoryReviewRequest) -> Void
+    @State private var selectedURL: URL?
+    @State private var newURL = ""
+    @State private var newPrereleases = false
+    @State private var search = ""
+
+    private var repositories: TweakRepositoriesModel { model.repositories }
+    private var selected: TweakRepositorySubscriptions.Subscription? {
+        repositories.subscriptions.first { $0.url == selectedURL }
+    }
+    private var installed: [String: SemanticVersion] {
+        guard let locations = model.tweakInstallLocations else { return [:] }
+        return TweakRepositorySubscriptions.installedVersions(manifests: model.tweaks, locations: locations)
+    }
+    private var shownPackages: [TweakRepository.Entry] {
+        let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (selected?.index?.packages ?? []).filter { entry in
+            text.isEmpty || entry.name.localizedCaseInsensitiveContains(text)
+                || entry.identifier.localizedCaseInsensitiveContains(text)
+        }.sorted {
+            $0.identifier == $1.identifier ? $0.version > $1.version : $0.identifier < $1.identifier
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Tweak Repositories").font(.title2.weight(.semibold))
+                Spacer()
+                if repositories.isChecking {
+                    ProgressView().controlSize(.small)
+                    Text(repositories.isStopping ? "Stopping after current index…" :
+                         "Checking \(repositories.checkedCount)/\(repositories.totalCount)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Stop") { repositories.stopCheck() }
+                        .disabled(repositories.isStopping)
+                        .accessibilityIdentifier("repo-stop-check")
+                }
+                Button("Check Indexes") { repositories.check() }
+                    .disabled(repositories.isChecking || repositories.subscriptions.isEmpty)
+                    .accessibilityIdentifier("repo-check")
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("repo-done")
+            }
+            Text("Repositories are unverified catalogs. Checking downloads indexes only; choosing a package opens the normal install review.")
+                .font(.callout).foregroundStyle(.secondary)
+            HStack {
+                TextField("https://example.org/index.json", text: $newURL)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("repo-url")
+                Toggle("Prereleases", isOn: $newPrereleases).fixedSize()
+                Button("Add") { add() }
+                    .disabled(newURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || repositories.isChecking)
+                    .accessibilityIdentifier("repo-add")
+            }
+            if let error = repositories.error {
+                Label(error, systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red).font(.callout).textSelection(.enabled)
+            }
+            HStack(alignment: .top, spacing: 12) {
+                repositoryList
+                    .frame(width: 245)
+                    .frame(maxHeight: .infinity)
+                Divider()
+                repositoryDetail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxHeight: .infinity)
+            Text("Catalog names, versions, summaries and hashes are claims. A selected download must match its claimed bytes and manifest before review.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .frame(width: 900, height: 650)
+        .onAppear { repositories.reload(); selectAvailable() }
+        .onChange(of: repositories.subscriptions.map(\.url)) { _, _ in selectAvailable() }
+    }
+
+    private var repositoryList: some View {
+        GroupBox("Saved indexes") {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if repositories.subscriptions.isEmpty {
+                        Text("Add an HTTPS index URL to browse packages.")
+                            .font(.callout).foregroundStyle(.secondary).padding(8)
+                    }
+                    ForEach(repositories.subscriptions, id: \.url) { subscription in
+                        Button { selectedURL = subscription.url } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(subscription.index?.name ?? subscription.url.host ?? subscription.url.absoluteString)
+                                    .fontWeight(selectedURL == subscription.url ? .semibold : .regular)
+                                    .lineLimit(2)
+                                Text(subscription.url.absoluteString).font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                if subscription.lastError != nil {
+                                    Label("Check failed; cached index kept", systemImage: "exclamationmark.triangle.fill")
+                                        .font(.caption).foregroundStyle(.orange)
+                                } else if subscription.lastSuccess == nil {
+                                    Text("Not checked yet").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(selectedURL == subscription.url ? Color.accentColor.opacity(0.15) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("repo-select-\(subscription.url.host ?? "unknown")")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var repositoryDetail: some View {
+        if let subscription = selected {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(subscription.index?.name ?? "Repository not checked")
+                            .font(.headline)
+                        Text("Unverified catalog: \(subscription.url.absoluteString)")
+                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer()
+                    Button("Remove") { repositories.remove(subscription.url) }
+                        .disabled(repositories.isChecking)
+                        .accessibilityIdentifier("repo-remove")
+                }
+                if let date = subscription.lastSuccess {
+                    Text("Last successful fetch: \(date.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("No saved index yet. Check indexes to fetch it.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let error = subscription.lastError {
+                    Label("Latest check failed: \(error)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout).foregroundStyle(.orange).textSelection(.enabled)
+                }
+                Toggle("Include prereleases in update checks", isOn: Binding(
+                    get: { selected?.includePrereleases ?? false },
+                    set: { repositories.setPrereleases($0, for: subscription.url) }
+                ))
+                .disabled(repositories.isChecking)
+                .accessibilityIdentifier("repo-prereleases")
+                if let index = subscription.index {
+                    let installedVersions = installed
+                    HStack {
+                        Text("\(index.packages.count) packages · \(repositories.candidates(installed: installedVersions).filter { $0.repositoryURL == subscription.url }.count) update candidates")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        TextField("Filter packages", text: $search)
+                            .textFieldStyle(.roundedBorder).frame(width: 190)
+                    }
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            if shownPackages.isEmpty {
+                                Text("No packages match.").foregroundStyle(.secondary).padding(8)
+                            }
+                            ForEach(Array(shownPackages.enumerated()), id: \.offset) { _, entry in
+                                packageRow(entry, subscription: subscription, installed: installedVersions)
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        } else {
+            ContentUnavailableView("No repository selected", systemImage: "shippingbox", description: Text("Add or select an index to browse its packages."))
+        }
+    }
+
+    private func packageRow(_ entry: TweakRepository.Entry,
+                            subscription: TweakRepositorySubscriptions.Subscription,
+                            installed: [String: SemanticVersion]) -> some View {
+        let current = installed[entry.identifier]
+        let update = current.map { entry.version > $0 && (subscription.includePrereleases || !entry.version.isPrerelease) } ?? false
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(entry.name).fontWeight(.medium)
+                    Text("v\(entry.version.description)").font(.caption).foregroundStyle(.secondary)
+                    if update { Text("Unverified update candidate").font(.caption).foregroundStyle(.orange) }
+                }
+                Text(entry.identifier).font(.caption).foregroundStyle(.secondary)
+                if !entry.summary.isEmpty { Text(entry.summary).font(.callout) }
+                Text("\(entry.url.host ?? "unknown host") · \(ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file))" +
+                     (current.map { " · installed v\($0)" } ?? ""))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Review…") {
+                onReview(RepositoryReviewRequest(repositoryURL: subscription.url,
+                                                 identifier: entry.identifier, version: entry.version))
+            }
+            .disabled(model.installBlocker != nil || model.isDownloadingRepositoryPackage || repositories.isChecking)
+            .help(model.installBlocker ?? "Download, verify, and open the standard package install review")
+            .accessibilityIdentifier("repo-review-\(entry.identifier)")
+        }
+        .padding(8)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    private func add() {
+        repositories.add(newURL, includePrereleases: newPrereleases)
+        if repositories.error == nil {
+            selectedURL = repositories.subscriptions.last?.url
+            newURL = ""
+        }
+    }
+
+    private func selectAvailable() {
+        if !repositories.subscriptions.contains(where: { $0.url == selectedURL }) {
+            selectedURL = repositories.subscriptions.first?.url
+        }
+    }
+}

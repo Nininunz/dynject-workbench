@@ -66,6 +66,18 @@ final class AppEnvironmentTests: XCTestCase {
         }
     }
 
+    func testRepositorySubscriptionsStayOutOfLiveStoreInFixtures() {
+        XCTAssertEqual(env([]).repositoryStoreFile, TweakRepositorySubscriptions.defaultFile)
+        for args in [["-DWConfigPath", "/tmp/dw.conf"], ["-DWTweaksDir", "/tmp/tweaks"],
+                     ["-DWReportsDir", "/tmp/reports"], ["-DWSmokeTest", "/tmp/smoke"]] {
+            let e = env(args)
+            XCTAssertNotEqual(e.repositoryStoreFile, TweakRepositorySubscriptions.defaultFile, "\(args)")
+            XCTAssertTrue(e.repositoryStoreFile.path.hasPrefix(e.safeModeIsolationRoot.path + "/"), "\(args)")
+        }
+        let custom = env(["-DWSupportDir", "/tmp/repo-fixture"])
+        XCTAssertEqual(custom.repositoryStoreFile.path, "/tmp/repo-fixture/Repositories/subscriptions.json")
+    }
+
     func testFlagWithoutValueIsIgnored() {
         XCTAssertFalse(env(["-DWTweaksDir"]).isolatesMenuLoader)
     }

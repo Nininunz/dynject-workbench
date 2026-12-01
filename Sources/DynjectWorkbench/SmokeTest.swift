@@ -63,6 +63,8 @@ struct SmokeTest {
             snapshot("section-\(s.rawValue)")
         }
 
+        await repositoryScenario()
+
         // Finder: configured in the fixture.
         model.section = .injection
         let finder = model.apps.first { $0.bundleID == "com.apple.finder" }!
@@ -173,6 +175,46 @@ struct SmokeTest {
         _ = await wait { await AXSelf.exists("screen-daemon") }
         await settle()
         snapshot("daemon")
+    }
+
+    /// Drive repository management and browse a cached fixture index without making a network request.
+    func repositoryScenario() async {
+        model.section = .tweaks
+        guard check("open repositories", await pressWhenReady("tweak-repositories"), "repository sheet") else { return }
+        guard check("repository form", await wait {
+            let field = await AXSelf.exists("repo-url")
+            let button = await AXSelf.exists("repo-add")
+            return field && button
+        },
+                    "HTTPS URL field and Add button") else { return }
+        let url = "https://catalog.example.org/smoke.json"
+        guard check("enter repository URL", await AXSelf.setValue("repo-url", url), "fixture URL") else { return }
+        let added = await pressWhenReady("repo-add")
+        let saved = await wait { model.repositories.subscriptions.count == 1 }
+        _ = check("add repository", added && saved,
+                  "saved under fixture support")
+
+        let package: [String: Any] = ["identifier": "org.example.smoke", "name": "smoke package",
+                                      "summary": "a fixture catalog claim", "version": "1.0.0",
+                                      "url": "https://packages.example.org/smoke.dwtweak",
+                                      "sha256": String(repeating: "a", count: 64), "size": 64]
+        if let data = try? JSONSerialization.data(withJSONObject: ["formatVersion": 1, "name": "smoke catalog", "packages": [package]]),
+           var store = try? TweakRepositorySubscriptions(file: model.env.repositoryStoreFile) {
+            try? store.refresh(fetcher: { _, _ in data })
+            model.repositories.reload()
+        }
+        _ = check("browse fixture package", await wait { await AXSelf.exists("repo-review-org.example.smoke") },
+                  "package row is visible from cached index")
+        snapshot("repository-sheet", window: NSApp.windows.first { $0.isSheet && $0.isVisible })
+        let toggled = await pressWhenReady("repo-prereleases")
+        let prefSaved = await wait { model.repositories.subscriptions.first?.includePrereleases == true }
+        _ = check("prerelease preference", toggled && prefSaved,
+                  "saved preference")
+        let removed = await pressWhenReady("repo-remove")
+        let gone = await wait { model.repositories.subscriptions.isEmpty }
+        _ = check("remove repository", removed && gone,
+                  "fixture subscription removed")
+        _ = check("close repositories", await pressWhenReady("repo-done"), "sheet closed")
     }
 
     /// PreferenceLoader-style settings: global switch, per-app override, apply command, revert.
@@ -701,6 +743,13 @@ enum AXSelf {
             guard let e = find(id), let v = attr(e, kAXValueAttribute) else { return nil }
             if let n = v as? NSNumber { return n.stringValue }
             return "\(v)"
+        }
+    }
+
+    static func setValue(_ id: String, _ value: String) async -> Bool {
+        await run {
+            guard let e = find(id) else { return false }
+            return AXUIElementSetAttributeValue(e, kAXValueAttribute as CFString, value as CFString) == .success
         }
     }
 

@@ -38,6 +38,12 @@ struct AppEnvironment {
     /// Fixture mode keeps tweak settings in a plist in the support folder instead of the global domain.
     var tweakPrefsFile: String { supportDirectory.appendingPathComponent("tweak-prefs.plist").path }
 
+    /// Fixture and preview launches must not edit the live repository subscriptions.
+    var repositoryStoreFile: URL {
+        let root = isolatesSafeMode || smokeTestReportDirectory != nil ? safeModeIsolationRoot : supportDirectory
+        return root.appendingPathComponent("Repositories/subscriptions.json")
+    }
+
     /// Fixture mode and smoke tests must never publish the MenuLoader list to the real global key, even if
     /// `-DWSmokeTest` is passed without a fixture config (SmokeTest refuses to run then, but the model has
     /// already loaded by that point). Neither may a launch that previews other manifests (`-DWTweaksDir`,

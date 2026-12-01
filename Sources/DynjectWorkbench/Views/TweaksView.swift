@@ -6,6 +6,8 @@ import SwiftUI
 struct TweaksView: View {
     @Bindable var model: WorkbenchModel
     @State private var showAppleMenuOptions = false
+    @State private var showRepositories = false
+    @State private var pendingRepositoryReview: RepositoryReviewRequest?
     @State private var dropTargeted = false
 
     var body: some View {
@@ -22,6 +24,15 @@ struct TweaksView: View {
                 .tag(m.id)
             }
             .frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
+            .safeAreaInset(edge: .top) {
+                HStack {
+                    Button("Repositories…") { model.repositories.reload(); showRepositories = true }
+                        .accessibilityIdentifier("tweak-repositories")
+                    if model.isDownloadingRepositoryPackage { ProgressView().controlSize(.small) }
+                    Spacer()
+                }
+                .padding(8)
+            }
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Button("Install Tweak…") { chooseTweak() }
@@ -77,6 +88,17 @@ struct TweaksView: View {
         }
         .sheet(item: Binding(get: { model.approvalReview }, set: { model.approvalReview = $0 })) { r in
             ApproveTweaksSheet(model: model, review: r)
+        }
+        .sheet(isPresented: $showRepositories, onDismiss: {
+            guard let request = pendingRepositoryReview else { return }
+            pendingRepositoryReview = nil
+            Task { await model.beginRepositoryInstall(repositoryURL: request.repositoryURL,
+                                                      identifier: request.identifier, version: request.version) }
+        }) {
+            TweakRepositoriesSheet(model: model) { request in
+                pendingRepositoryReview = request
+                showRepositories = false
+            }
         }
     }
 

@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- the Tweaks page now has a Repositories browser for adding HTTPS catalogs,
+  checking indexes, seeing update candidates, and opening a selected package
+  in the normal install review. catalogs never install anything automatically.
 - a selected repository package can be downloaded into the normal tweak
   install review after exact size, SHA-256, identifier, and version checks.
   the review shows catalog differences and records the two source URLs.

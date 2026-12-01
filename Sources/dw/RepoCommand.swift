@@ -75,11 +75,7 @@ private func repoSubscriptionsCommand(_ args: [String]) {
             if verb == "check" {
                 let locations = TweakLocations.live()
                 let loaded = TweakManifestLoader.load(directories: locations.manifestSearchDirectories)
-                let installed = Dictionary(loaded.manifests.compactMap { manifest -> (String, SemanticVersion)? in
-                    guard FileManager.default.fileExists(atPath: manifest.dylib),
-                          let text = manifest.version, let version = SemanticVersion(text) else { return nil }
-                    return (manifest.id, version)
-                }, uniquingKeysWith: { first, _ in first })
+                let installed = TweakRepositorySubscriptions.installedVersions(manifests: loaded.manifests, locations: locations)
                 let candidates = store.updateCandidates(installed: installed)
                 print("candidate updates (unverified; packages not downloaded): \(candidates.count)")
                 for candidate in candidates {

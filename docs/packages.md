@@ -7,8 +7,8 @@ mode), its origin showed in `dw tweak list`, and an update signed by someone els
 drag-and-drop are built too (Workbench owns the `.dwtweak` type). A proposed
 repository contract is in [tweak-repositories.md](tweak-repositories.md);
 the repository parser, subscriptions, update checks, and checked package
-download into the existing review are built. the app's repository browser
-is the next milestone. It builds on
+download into the existing review are built. the app's repository browser is
+also built. It builds on
 [install approval](install-approval.md).
 
 ## Why

@@ -1,8 +1,7 @@
 # tweak repositories (v1 contract)
 
-status: the contract, parser, subscriptions, and a checked repository-package
-download into the existing install review are built. Workbench does not yet
-show repositories in the app. this is separate from the
+status: the contract, parser, subscriptions, checked package download, and
+Workbench repository UI are built. this is separate from the
 first-party signed engine release feed in [engine-updates.md](engine-updates.md).
 
 ## purpose and trust
@@ -100,8 +99,8 @@ design, not a quiet extension of this format.
    last successful fetch time, errors, and prerelease choice.
 4. done: package download into the existing review, with exact size and hash
    checks, identity matching, origin recording, and cancel cleanup.
-5. Workbench UI for adding repositories, browsing candidates, and reviewing
-   updates. audit each boundary before enabling the next one.
+5. done: Workbench UI for adding repositories, browsing candidates, and
+   reviewing updates. audit each boundary before enabling the next one.
 
 ## contract audit
 
@@ -196,3 +195,29 @@ at milestone 2, the four targeted repository tests and the full Swift suite pass
 one skipped) with normal macOS access. the first full run under restricted
 filesystem access failed in unrelated preferences, signing, and temporary-file
 tests; the same suite passed when those macOS facilities were available.
+
+## Workbench repository UI
+
+the Tweaks page's Repositories button opens the saved-index browser. users can
+add an HTTPS index URL, choose whether its prereleases count as update
+candidates, explicitly check saved indexes, select an index, filter its cached
+package entries, remove the index, and choose a package for the ordinary
+install review. the view shows each source URL, last successful fetch time,
+latest error, and catalog name as unverified. a failed check keeps the last
+snapshot visible with its error. browsing never downloads a package; Review
+downloads only the selected entry. check requests run off the UI thread, show
+per-index progress, and can be stopped after the current fetch (bounded to 25
+seconds). completed indexes stay saved when a check stops.
+
+fixture and preview launches keep their subscriptions under the isolated
+support folder; they never read or write the live list. the app resolves a
+selected package from that same saved snapshot before downloading. version
+badges use the shared installed-version check, which requires a present dylib.
+the fixture UI smoke uses an injected cached index and makes no network
+request. no repository is bundled or added automatically.
+the full Swift suite passed (404 core tests, 1 skipped, plus the Workbench and
+hook suites), the release app bundle built and verified, and the fixture UI
+smoke passed all 117 steps. its checks found no change to the live config,
+dynjectd pid, running app processes, or real Safe Mode state. the smoke test
+did not fetch or install a third-party package; that path remains covered by
+the package fixture tests and needs a VM trial before release.

@@ -124,4 +124,43 @@ final class TweakRepositoryTests: XCTestCase {
         try store.remove(source)
         XCTAssertTrue(store.subscriptions.isEmpty)
     }
+
+    func testInstalledVersionRequiresDylibAtActiveLocation() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("repo-installed-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let locations = TweakLocations.sandbox(root: root)
+        let dylib = "/opt/dynject/lib/tweaks/libClock.dylib"
+        let plist: [String: Any] = ["formatVersion": 1, "identifier": "org.example.clock",
+                                    "name": "clock", "version": "1.2.0", "dylib": dylib]
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        let manifest = try XCTUnwrap(TweakManifestParser.parse(data: data, path: "clock.workbench.plist",
+                                                             fileExists: { _ in true }).0)
+        XCTAssertTrue(TweakRepositorySubscriptions.installedVersions(manifests: [manifest], locations: locations).isEmpty)
+        let file = URL(fileURLWithPath: locations.filePath(forDylib: dylib))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("fixture dylib".utf8).write(to: file)
+        XCTAssertEqual(TweakRepositorySubscriptions.installedVersions(manifests: [manifest], locations: locations)[manifest.id]?.description,
+                       "1.2.0")
+    }
+
+    func testStoppedCheckKeepsCompletedIndexes() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-stop-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var store = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("subscriptions.json"))
+        try store.add("https://example.org/one.json")
+        try store.add("https://example.org/two.json")
+        let bytes = try index([])
+        var calls = 0
+        var progress: [Int] = []
+        try store.refresh(fetcher: { _, _ in calls += 1; return bytes },
+                          shouldContinue: { calls == 0 }, progress: { done, total in
+            XCTAssertEqual(total, 2)
+            progress.append(done)
+        })
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(progress, [1])
+        let reopened = try TweakRepositorySubscriptions(file: store.file)
+        XCTAssertNotNil(reopened.subscriptions[0].lastSuccess)
+        XCTAssertNil(reopened.subscriptions[1].lastSuccess)
+    }
 }
