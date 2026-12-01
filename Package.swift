@@ -12,9 +12,13 @@ let package = Package(
         .executable(name: "DynjectRepositoryVMTrial", targets: ["DynjectRepositoryVMTrial"]),
         .library(name: "DynjectCore", targets: ["DynjectCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+    ],
     targets: [
         .target(name: "DynjectCore"),
-        .executableTarget(name: "DynjectWorkbench", dependencies: ["DynjectCore", "DynjectSettingsUI"]),
+        .executableTarget(name: "DynjectWorkbench", dependencies: ["DynjectCore", "DynjectSettingsUI", .product(name: "Sparkle", package: "Sparkle")],
+                          linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         // SwiftUI controls for tweak settings, shared by Workbench and SettingsLoader's System Settings pages.
         .target(name: "DynjectSettingsUI", dependencies: ["DynjectCore"]),
         // Live privileged trial against /opt/dynject. Run only with the owner's approval.

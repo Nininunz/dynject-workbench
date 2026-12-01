@@ -1,11 +1,17 @@
 import AppKit
 import DynjectCore
+import Sparkle
 import SwiftUI
 
 @main
 struct DynjectWorkbenchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = WorkbenchModel(env: AppEnvironment.current())
+    private let updater: SPUStandardUpdaterController? = {
+        guard Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") is String,
+              Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") is String else { return nil }
+        return SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    }()
 
     var body: some Scene {
         Window("Dynject Workbench", id: "main") {
@@ -22,6 +28,12 @@ struct DynjectWorkbenchApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                if let updater {
+                    Button("Check for Workbench Updates…") { updater.checkForUpdates(nil) }
+                        .keyboardShortcut("u", modifiers: [.command, .shift])
+                }
+            }
             CommandGroup(replacing: .appInfo) {
                 Button("About Dynject Workbench") {
                     let credits = NSAttributedString(
