@@ -14,7 +14,7 @@ unreleased
 - put the workbench update command in the app-info menu group with About. in
   0.1.22, replacing that group hid the command and its shortcut. a disposable
   vm showed the fixed menu and sparkle completed a check against the public
-  signed feed.
+  signed feed using the final notarized 0.1.23 archive.
 
 
 0.1.22 (2026-11-30)

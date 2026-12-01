@@ -174,5 +174,11 @@ verification passed. the final zip at
 `build/workbench-update-stage/v0.1.23/Dynject-Workbench-0.1.23.zip` has sha-256
 `04d90fc9e6f019651c8aa4defd7927f01683deff684044454a430290480bf621`.
 an extracted copy passed deep strict codesign, stapled ticket validation, and
-gatekeeper assessment as `Notarized Developer ID`. this final zip has not been
-installed in the vm or published.
+gatekeeper assessment as `Notarized Developer ID`. the exact final zip was then
+copied into the disposable `Dynject Test` guest. its sha-256 matched, and the
+guest verified the app's deep strict signature and gatekeeper acceptance. the
+installed app reported version 0.1.23, build 24. its app menu showed "Check for
+Workbench Updates…" and the shortcut; selecting it opened sparkle, which
+reported public 0.1.22 as the newest available release while 0.1.23 was
+running. the guest test passed. 0.1.23 has not been published or installed on
+the host.
