@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.22 (prepared locally)
+-------------------------
+
 - workbench now includes a manual sparkle update path when a release feed and
   public key are supplied at build time. a disposable vm completed a signed
   0.1.21 to 0.1.22 app update.
