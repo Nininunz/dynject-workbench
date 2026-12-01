@@ -8,7 +8,7 @@ unreleased
 ----------
 
 
-0.1.23 (2026-11-30)
+0.1.23 (2026-12-01)
 -------------------
 
 - put the workbench update command in the app-info menu group with About. in
