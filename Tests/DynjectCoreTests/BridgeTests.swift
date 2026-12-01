@@ -545,6 +545,7 @@ final class BridgeAgentTests: XCTestCase {
 
         try bridge.install(sourceBinary: src.path)
         try safe.install(sourceBinary: src.path)
+        XCTAssertEqual(try bridge.refreshInstalledBinary(sourceBinary: src.path), .unchanged)
         XCTAssertEqual(runner.calls.filter { $0.first == "bootstrap" }.map { $0.last! },
                        [la.appendingPathComponent("local.dynject.bridge.plist").path, la.appendingPathComponent("local.dynject.safemode.plist").path])
         try safe.uninstall()

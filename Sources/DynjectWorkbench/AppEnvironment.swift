@@ -147,6 +147,19 @@ struct AppEnvironment {
             .deletingLastPathComponent().appendingPathComponent("dw").path
     }
 
+    /// A development or preview launch must never replace the user's real agent binaries.
+    /// The normal installed app may refresh agents that are already running.
+    func canRefreshInstalledAgents(bundleURL: URL) -> Bool {
+        guard !isolatesSafeMode, smokeTestReportDirectory == nil, dwBinaryOverride == nil,
+              respringFixturePath == nil, configPath == Self.liveConfigPath,
+              logPath == Self.liveLogPath, errorLogPath == Self.liveErrorLogPath,
+              appRoots == AppDiscovery.defaultRoots else { return false }
+        let path = bundleURL.standardizedFileURL.path
+        let userApp = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications/Dynject Workbench.app").standardizedFileURL.path
+        return path == userApp || path == "/Applications/Dynject Workbench.app"
+    }
+
     /// Reads `-DWConfigPath`, `-DWLogPath`, `-DWErrorLogPath`, `-DWAppRoots` (colon-separated), `-DWSupportDir`,
     /// `-DWTweaksDir`, `-DWReportsDir`, `-DWTweakDylibDir`, `-DWDwBinary`, `-DWRespringFixture` and `-DWSmokeTest <report-dir>`
     /// from the launch arguments.

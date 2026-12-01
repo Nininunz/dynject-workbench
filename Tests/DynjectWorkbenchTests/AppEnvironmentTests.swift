@@ -13,6 +13,19 @@ final class AppEnvironmentTests: XCTestCase {
         XCTAssertFalse(e.isolatesMenuLoader)
     }
 
+    func testOnlyPlainInstalledAppCanRefreshRealAgents() {
+        let userApp = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications/Dynject Workbench.app")
+        XCTAssertTrue(env([]).canRefreshInstalledAgents(bundleURL: userApp))
+        XCTAssertTrue(env([]).canRefreshInstalledAgents(bundleURL: URL(fileURLWithPath: "/Applications/Dynject Workbench.app")))
+        XCTAssertFalse(env([]).canRefreshInstalledAgents(bundleURL: URL(fileURLWithPath: "/tmp/Dynject Workbench.app")))
+        for args in [["-DWConfigPath", "/tmp/dw.conf"], ["-DWSmokeTest", "/tmp/report"],
+                     ["-DWSupportDir", "/tmp/support"], ["-DWDwBinary", "/tmp/dw"],
+                     ["-DWLogPath", "/tmp/dynject.log"], ["-DWAppRoots", "/tmp/apps"]] {
+            XCTAssertFalse(env(args).canRefreshInstalledAgents(bundleURL: userApp), "\(args[0])")
+        }
+    }
+
     func testEachOverrideOfTheManifestSourcesIsolatesMenuLoader() {
         for args in [["-DWTweaksDir", "/tmp/dw-tweaks"], ["-DWSupportDir", "/tmp/dw-support"],
                      ["-DWConfigPath", "/tmp/dw.conf"], ["-DWSmokeTest", "/tmp/dw-report"]] {

@@ -116,6 +116,14 @@ public class UserLaunchAgent {
         public var launchctl: [String]
     }
 
+    public enum RefreshResult: Equatable, Sendable {
+        case notInstalled
+        case unchanged
+        case refreshed
+        /// Leave custom, incomplete, or unloaded agents alone.
+        case skipped
+    }
+
     public enum AgentError: Error, LocalizedError, Equatable {
         case missingBinary(String)
         case launchctl(String)
@@ -147,6 +155,36 @@ public class UserLaunchAgent {
         log.append("bootstrap \(domainTarget): \(boot.status)")
         guard boot.status == 0 else { throw AgentError.launchctl(boot.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return InstallReport(binary: binaryURL.path, plist: plistURL.path, launchctl: log)
+    }
+
+    /// On app launch, replace only an already running agent installed with our standard plist.
+    /// A custom plist or a deliberately stopped agent is never changed or enabled here.
+    public func refreshInstalledBinary(sourceBinary: String) throws -> RefreshResult {
+        let fm = FileManager.default
+        guard let oldPlist = fm.contents(atPath: plistURL.path) else { return .notInstalled }
+        guard let parsed = try? PropertyListSerialization.propertyList(from: oldPlist, format: nil) as? [String: Any],
+              NSDictionary(dictionary: parsed).isEqual(to: plist()),
+              let kind = (try? fm.attributesOfItem(atPath: binaryURL.path))?[.type] as? FileAttributeType,
+              kind == .typeRegular,
+              let oldBinary = fm.contents(atPath: binaryURL.path) else { return .skipped }
+        guard let newBinary = fm.contents(atPath: sourceBinary) else { throw AgentError.missingBinary(sourceBinary) }
+        if oldBinary == newBinary { return .unchanged }
+        guard status().running else { return .skipped }
+
+        do {
+            try AtomicFile.write(newBinary, to: binaryURL.path)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binaryURL.path)
+            let out = runner.run(["kickstart", "-k", serviceTarget])
+            guard out.status == 0 else {
+                throw AgentError.launchctl(out.output.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        } catch {
+            // Keep the previous binary available if the write or restart failed.
+            try? AtomicFile.write(oldBinary, to: binaryURL.path)
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binaryURL.path)
+            throw error
+        }
+        return .refreshed
     }
 
     /// Unloads the job and removes the plist and the copied binary.

@@ -1037,6 +1037,52 @@ final class FlakyStore: GlobalPrefsStore {
 // MARK: - LaunchAgent
 
 final class SafeModeAgentTests: XCTestCase {
+    func testRefreshOnlyRunningStandardAgentAndRestoreOnRestartFailure() throws {
+        let dir = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let src = dir.appendingPathComponent("dw-src")
+        let old = Data("old dw".utf8), updated = Data("new dw".utf8)
+        try old.write(to: src)
+        let runner = RecordingLaunchctlRunner()
+        let agent = SafeModeAgent(launchAgentsDirectory: dir.appendingPathComponent("LaunchAgents"),
+                                  binDirectory: dir.appendingPathComponent("bin"), runner: runner, uid: 501)
+        XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .notInstalled)
+        try agent.install(sourceBinary: src.path)
+        let plistBefore = try Data(contentsOf: agent.plistURL)
+        runner.respond = { args in
+            args.first == "print" ? (0, "gui/501/local.dynject.safemode = {\n\tstate = running\n\tpid = 777\n}\n") : (0, "")
+        }
+        let callsBeforeNoop = runner.calls.count
+        XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .unchanged)
+        XCTAssertEqual(runner.calls.count, callsBeforeNoop)
+
+        try updated.write(to: src)
+        XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .refreshed)
+        XCTAssertEqual(runner.calls.suffix(2).map(\.first), ["print", "kickstart"])
+        XCTAssertEqual(runner.calls.last, ["kickstart", "-k", "gui/501/local.dynject.safemode"])
+        XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
+        XCTAssertEqual(try Data(contentsOf: agent.plistURL), plistBefore)
+
+        try agent.plistData(extraArguments: ["--state-dir", "/custom"]).write(to: agent.plistURL)
+        try old.write(to: src)
+        let callsBeforeCustom = runner.calls.count
+        XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .skipped)
+        XCTAssertEqual(runner.calls.count, callsBeforeCustom)
+        XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
+
+        try plistBefore.write(to: agent.plistURL)
+        runner.respond = { args in args.first == "print" ? (113, "not loaded") : (0, "") }
+        XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .skipped)
+        XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
+
+        runner.respond = { args in
+            if args.first == "print" { return (0, "gui/501/local.dynject.safemode = {\n\tstate = running\n}\n") }
+            return (1, "restart refused")
+        }
+        XCTAssertThrowsError(try agent.refreshInstalledBinary(sourceBinary: src.path))
+        XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
+    }
+
     func testPlistInstallStatusUninstall() throws {
         let dir = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }

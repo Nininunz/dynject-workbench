@@ -190,3 +190,23 @@ the installed app reports build 24 and passed deep strict codesign, stapler,
 and gatekeeper checks. its app menu showed "Check for Workbench Updates…";
 sparkle reported 0.1.23 as the newest available release. the safe mode and
 bridge agents remained running and were not replaced for this menu-only update.
+
+## installed agent copies (unreleased)
+
+safe mode and bridge each run a copy of the app's bundled `dw`. the unreleased
+source now checks those copies when the normal app starts from `/Applications`
+or `~/Applications`. if an agent is already running with workbench's standard
+launch plist and its binary differs, workbench replaces that copy and restarts
+only that agent. an absent, stopped, or customized agent stays untouched; the
+app shows a warning if it skipped a stale installed agent or the restart failed.
+development builds, fixture launches, and smoke tests cannot refresh the live
+agents. this does not install an agent the user has not already installed or
+change the dynject engine or its config.
+
+Disposable Dynject Test VM check on 2026-12-01: installed the published 0.1.23
+app and both agents, then replaced the app with the local refresh candidate.
+Both copied binaries changed from SHA-256 `c0727475…a650` to the candidate's
+`c3f70796…9b80`, and both agents restarted (Safe Mode PID 1240 → 1320; Bridge
+PID 1249 → 1323). Workbench showed “Updated Safe Mode and Bridge agents.” The
+VM was stopped in disposable mode after the check. A subsequent local change
+extends rollback to binary write and permission errors; `swift test` passed.

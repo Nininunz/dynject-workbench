@@ -180,6 +180,7 @@ final class WorkbenchModel {
     // MARK: Safe Mode
     let safeMode: SafeModeModel
     let bridge: BridgeModel
+    @ObservationIgnored private var agentRefreshTask: Task<Void, Never>?
     let engineUpdates: EngineUpdateModel
     let repositories: TweakRepositoriesModel
     /// Crash reports "opened" during a smoke test, which never launches Console.
@@ -244,6 +245,7 @@ final class WorkbenchModel {
         refreshRuntime()
         safeMode.start()
         bridge.start()
+        refreshInstalledAgentsAfterUpdate()
         respring.start()
         if !respring.simulated && appLifecycleObservers.isEmpty {
             let nc = NSWorkspace.shared.notificationCenter
@@ -252,6 +254,41 @@ final class WorkbenchModel {
                     MainActor.assumeIsolated { self?.scheduleRuntimeRefresh() }
                 })
             }
+        }
+    }
+
+    /// The installed app carries `dw`, but each user agent runs a separate copy of it.
+    /// Refresh only agents the user already installed; fixture and development launches are excluded.
+    private func refreshInstalledAgentsAfterUpdate() {
+        guard env.canRefreshInstalledAgents(bundleURL: Bundle.main.bundleURL), agentRefreshTask == nil else { return }
+        let watcher = safeMode.agent, broker = bridge.agent, source = env.dwBinaryPath
+        agentRefreshTask = Task.detached(priority: .utility) { [weak self] in
+            var refreshed: [String] = [], problems: [String] = []
+            for (name, agent) in [("Safe Mode", watcher), ("Bridge", broker)] {
+                do {
+                    switch try agent.refreshInstalledBinary(sourceBinary: source) {
+                    case .refreshed: refreshed.append(name)
+                    case .skipped: problems.append("\(name) was left unchanged; reinstall it from its page if needed")
+                    case .notInstalled, .unchanged: break
+                    }
+                } catch {
+                    problems.append("\(name): \(error.localizedDescription)")
+                }
+            }
+            await self?.finishAgentRefresh(refreshed: refreshed, problems: problems)
+        }
+    }
+
+    private func finishAgentRefresh(refreshed: [String], problems: [String]) {
+        agentRefreshTask = nil
+        safeMode.refreshAgentStatus()
+        bridge.refreshAgentStatus()
+        if banner == nil, !problems.isEmpty {
+            banner = Banner(kind: .warning, title: "Some agents were not refreshed",
+                            detail: problems.joined(separator: "\n"))
+        } else if banner == nil, !refreshed.isEmpty {
+            let noun = refreshed.count == 1 ? "agent" : "agents"
+            banner = Banner(kind: .success, title: "Updated \(refreshed.joined(separator: " and ")) \(noun)", detail: nil)
         }
     }
 
