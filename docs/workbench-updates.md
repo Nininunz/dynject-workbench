@@ -182,4 +182,11 @@ Workbench Updates…" and the shortcut; selecting it opened sparkle, which
 reported public 0.1.22 as the newest available release while 0.1.23 was
 running. the guest test passed. the public 0.1.23 release asset matched the
 signed local zip byte for byte, and the signed production feed now advertises
-that asset. 0.1.23 has not been installed on the host.
+that asset.
+
+on 2026-12-01, the exact 0.1.23 archive was installed on the host over 0.1.22.
+the previous bundle remains at `~/Applications/Dynject Workbench.app.pre-0.1.23`.
+the installed app reports build 24 and passed deep strict codesign, stapler,
+and gatekeeper checks. its app menu showed "Check for Workbench Updates…";
+sparkle reported 0.1.23 as the newest available release. the safe mode and
+bridge agents remained running and were not replaced for this menu-only update.
