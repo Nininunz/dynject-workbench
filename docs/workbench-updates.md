@@ -63,10 +63,10 @@ unavailable download.
 the default app build is signed ad hoc. that is enough for local vm trials but
 not a general public mac app release. this mac has a Developer ID Application
 identity; a signed build passed deep verification and all sparkle components
-had the same team identifier as the app. an encrypted key backup, configured
-notarytool profile, and a vm trial of this exact release path are still needed
-before publishing a workbench binary. the engine release key is never used for
-this app updater.
+had the same team identifier as the app. a configured notarytool profile, an
+off-mac copy of the encrypted key backup, and a vm trial of the final stapled
+archive are still needed before publishing a workbench binary. the engine
+release key is never used for this app updater.
 
 ## key backup
 
@@ -82,6 +82,35 @@ pbkdf2-hmac-sha256 with 600,000 iterations, and aes-256-gcm; the tool has a
 round-trip and tamper selftest. `swift tools/workbench-updates/key-backup.swift
 restore <backup> tools/workbench-updates/public.key` restores into a missing
 keychain account and refuses to replace an existing key.
+
+the owner created the encrypted backup on 2026-11-30. the tool decrypted the
+new file and matched its public-key fingerprint to the pinned key; the file
+was also checked to be owner-only (`0600`). its sha-256 is
+`efe4ba35d5448e388c256be6be07825384331e7110fe42d15e7ddd4a2fbe8076`.
+an off-mac copy is still needed before publication.
+
+## 0.1.22 signed-feed vm trial
+
+the 0.1.22 source is committed locally, with build number 23. the stager
+produced a zip containing a Developer ID signed app and a signed appcast under
+`build/workbench-update-stage/v0.1.22/`. the zip sha-256 is
+`d6a2431f70948be46fdba514dfb6dd2375006a0aabe83cbbeaf850d647b93417`.
+it has not been notarized or published.
+
+a disposable `Dynject Test` guest started with a temporary 0.1.21 app signed
+by the same Developer ID. that starter embedded the production public key and
+required a signed feed, but pointed at a guest-only localhost server. the
+server's appcast and 0.1.22 archive were signed with the production workbench
+key. sparkle offered 0.1.22, downloaded it, installed it, and relaunched the
+app. the installed bundle reported version 0.1.22/build 23, its bundled `dw`
+reported 0.1.22, both signed-feed switches remained on, and deep strict
+codesign verification passed. the temporary update trigger in the starter was
+removed from source before staging 0.1.22. the vm was stopped in disposable
+mode after the trial.
+
+separate local checks changed a byte in each of the signed appcast and archive;
+sparkle's verifier rejected both. these two negative checks did not run
+through the app's user interface.
 
 ## milestone 1 vm trial and audit
 

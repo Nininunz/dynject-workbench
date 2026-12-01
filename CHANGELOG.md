@@ -16,7 +16,8 @@ unreleased
   0.1.21 to 0.1.22 app update.
 - a separate workbench signing key is stored in the login Keychain. the release
   workflow stages a signed archive and appcast, with an empty signed feed until
-  a public release asset has been verified. public distribution is still pending.
+  a public release asset has been verified. a production-key signed update
+  completed in the disposable vm. public distribution is still pending.
 
 
 0.1.21 (2026-11-30)
