@@ -281,3 +281,6 @@ tests and screenshots never use the live list or fetch the Pages catalog.
 the full Swift suite passed (408 core tests, 1 skipped, plus Workbench and hook
 tests), the app bundle built, and the fixture UI smoke passed 117/117 steps
 with the live config, daemon pid, app processes, and real Safe Mode unchanged.
+the full release script passed 22/22 steps before versioning. one earlier run
+failed Inspector's simulated click; its focused rerun and the complete second
+release run passed.

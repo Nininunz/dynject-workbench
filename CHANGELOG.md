@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.20 (2026-11-30)
+-------------------
+
 - repository subscriptions now preserve edits made by another Workbench or
   `dw` process. a completed check does not restore a repository removed while
   its index was downloading.
