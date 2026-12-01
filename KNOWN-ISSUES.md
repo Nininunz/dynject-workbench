@@ -44,8 +44,8 @@ safe mode
 - the watcher's notifications have not been seen on a real crash yet. the shift bypass was
   verified on a real launch (MenuLoader in AppCleaner, 2026-11-19).
 - the watcher runs a copy of dw in `~/Library/Application Support/Dynject Workbench/bin/`.
-  after updating workbench, reinstall the watcher (safe mode -> reinstall) or it keeps
-  running the old one.
+  Workbench refreshes a running watcher with its standard plist on app launch after
+  an update. A stopped or customized watcher needs manual review and reinstall.
 - turning the panic switch off isn't dated, so respring doesn't notice it.
 - `defaults write -g dynject.safemode '{...}'` replaces every entry. use dw or workbench.
 

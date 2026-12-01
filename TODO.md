@@ -12,7 +12,6 @@ todo
 - a way into loginwindow (the lock screen): dynjectd never injects it. ClassicBattery's lock-screen
   hook is ready for it.
 - `dw diagnose`: bundle logs, config, state.json and crash reports for bug reports.
-- reinstall the safe mode watcher automatically when workbench is updated.
 - test on intel.
 - more `dw new` templates (no hooks, hooks only, menu-only, settings-heavy).
 - settings presets (export/import), image settings, suggested injection targets in the

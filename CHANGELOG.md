@@ -8,6 +8,15 @@ unreleased
 ----------
 
 
+0.1.24 (2026-12-01)
+-------------------
+
+- when the installed app starts after an update, it refreshes the separate `dw`
+  copies used by running Safe Mode and Bridge agents and restarts those agents.
+  Absent, stopped, or customized agents stay untouched. A disposable VM
+  confirmed both binaries changed and both agents restarted.
+
+
 0.1.23 (2026-12-01)
 -------------------
 
