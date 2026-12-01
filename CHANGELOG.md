@@ -10,6 +10,8 @@ unreleased
 - repository subscriptions now preserve edits made by another Workbench or
   `dw` process. a completed check does not restore a repository removed while
   its index was downloading.
+- an optional example catalog packages Title Badge for users who add its index
+  URL themselves. it is hosted with the Workbench source after publication.
 
 
 0.1.19 (2026-11-30)

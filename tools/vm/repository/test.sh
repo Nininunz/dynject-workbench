@@ -9,12 +9,21 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 package="$stage/package"
 mkdir -p "$package"
+asset=local.dynject.titlebadge-0.1.0.dwtweak
 
 swift build --package-path "$workbench" --disable-sandbox -c release --product DynjectRepositoryVMTrial
-swift build --package-path "$workbench" --disable-sandbox -c release --product dw
 binary_dir=$(swift build --package-path "$workbench" --disable-sandbox -c release --show-bin-path)
-"$workbench/Examples/TitleBadge/build.sh"
-"$binary_dir/dw" tweak pack "$workbench/Examples/TitleBadge" --out "$package"
+case ${1:-} in
+    '')
+        swift build --package-path "$workbench" --disable-sandbox -c release --product dw
+        "$workbench/Examples/TitleBadge/build.sh"
+        "$binary_dir/dw" tweak pack "$workbench/Examples/TitleBadge" --out "$package"
+        ;;
+    --catalog)
+        cp "$workbench/catalog/packages/$asset" "$package/$asset"
+        ;;
+    *) echo 'usage: test.sh [--catalog]' >&2; exit 2 ;;
+esac
 cp "$binary_dir/DynjectRepositoryVMTrial" "$package/"
 cp "$workbench/Tests/DynjectCoreTests/Fixtures/live.conf" "$package/live.conf"
 cp "$here/run.sh" "$package/run.sh"
@@ -25,7 +34,6 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
   -keyout "$package/key.pem" -out "$package/cert.pem" >/dev/null 2>&1
 chmod 600 "$package/key.pem"
 
-asset=local.dynject.titlebadge-0.1.0.dwtweak
 size=$(stat -f %z "$package/$asset")
 digest=$(shasum -a 256 "$package/$asset" | awk '{print $1}')
 cat > "$package/index.json" <<EOF

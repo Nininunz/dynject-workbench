@@ -1,7 +1,8 @@
 # tweak repositories (v1 contract)
 
 status: the contract, parser, subscriptions, checked package download, and
-Workbench repository UI are built. this is separate from the
+Workbench repository UI are built. an optional example catalog is prepared in
+`catalog/`. this is separate from the
 first-party signed engine release feed in [engine-updates.md](engine-updates.md).
 
 ## purpose and trust
@@ -240,6 +241,9 @@ package digest and identity check, normal fixture install, and origin check;
 discarded guest changes. this exercises the network-to-install path in the
 guest; the Workbench browser itself was exercised by the host fixture UI
 smoke, which uses a cached index and makes no network request.
+`./tools/vm/repository/test.sh --catalog` repeats the same guest path using
+the versioned package bytes in `catalog/packages/`. that trial also passed on
+2026-11-30.
 
 ## shared-store write audit
 
