@@ -13,6 +13,41 @@ final class TweakRepositoryTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: ["formatVersion": 1, "name": "example tweaks", "packages": packages])
     }
 
+    func testDefaultCatalogAppearsWithoutFetchingAndCanBeRemoved() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-default-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: true)
+        XCTAssertEqual(store.subscriptions.map(\.url), [TweakRepositorySubscriptions.defaultCatalogURL])
+        XCTAssertNil(store.subscriptions[0].lastSuccess)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try store.remove(TweakRepositorySubscriptions.defaultCatalogURL.absoluteString)
+        XCTAssertTrue(store.subscriptions.isEmpty)
+        XCTAssertTrue(try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: true).subscriptions.isEmpty)
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        XCTAssertEqual(saved?["formatVersion"] as? Int, 1)
+        XCTAssertEqual(saved?["defaultCatalogSeeded"] as? Bool, true)
+    }
+
+    func testVersionOneStoreAddsDefaultOnlyOnce() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-default-migration-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let custom = "https://example.org/index.json"
+        let old: [String: Any] = ["formatVersion": 1, "repositories": [["url": custom, "includePrereleases": false]]]
+        try JSONSerialization.data(withJSONObject: old).write(to: file)
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: true)
+        XCTAssertEqual(store.subscriptions.map(\.url.absoluteString),
+                       [TweakRepositorySubscriptions.defaultCatalogURL.absoluteString, custom])
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])?["formatVersion"] as? Int, 1)
+        try store.remove(TweakRepositorySubscriptions.defaultCatalogURL.absoluteString)
+        XCTAssertEqual(try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: true).subscriptions.map(\.url.absoluteString), [custom])
+        let updated = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        XCTAssertEqual(updated?["formatVersion"] as? Int, 1)
+        XCTAssertEqual(updated?["defaultCatalogSeeded"] as? Bool, true)
+    }
+
     func testValidIndexAndReadOnlyFetcher() throws {
         let data = try index([entry()])
         let source = URL(string: "https://example.org/dynject/index.json")!

@@ -10,8 +10,9 @@ unreleased
 - repository subscriptions now preserve edits made by another Workbench or
   `dw` process. a completed check does not restore a repository removed while
   its index was downloading.
-- an optional example catalog packages Title Badge for users who add its index
-  URL themselves. it is served from `nininunz.github.io/dynject/`.
+- the Title Badge example catalog at `nininunz.github.io/dynject/` is a
+  removable default source. Workbench fetches it only when asked to check
+  indexes, and every package still needs install review.
 
 
 0.1.19 (2026-11-30)

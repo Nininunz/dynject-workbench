@@ -8,10 +8,11 @@ first-party signed engine release feed in [engine-updates.md](engine-updates.md)
 
 ## purpose and trust
 
-a repository is a user-added HTTPS URL for a small JSON index of `.dwtweak`
-files. it helps people find candidate packages and compare versions. Workbench
-does not ship with a third-party repository, install from an index without a
-review, or grant the index any authority over engine updates.
+a repository is an HTTPS URL for a small JSON index of `.dwtweak` files. the
+Workbench example catalog is included as a removable default; other URLs are
+user-added. repositories help people find candidate packages and compare
+versions. Workbench does not fetch an index until the user checks it, install
+from an index without a review, or grant an index authority over engine updates.
 
 the index is an untrusted claim by whoever controls its URL. its SHA-256 binds a
 download to those claimed bytes, but it does not prove who wrote the tweak or
@@ -66,7 +67,7 @@ or install option.
 
 ## read and install flow
 
-1. fetch only a user-added index URL over HTTPS, without following redirects.
+1. fetch only a saved index URL over HTTPS after an explicit check, without following redirects.
    bound time and bytes, and refuse a failed or over-limit response. a failed
    refresh leaves the last good snapshot visible with its fetch time and error.
 2. parse the complete index before showing any entry. show the repository URL
@@ -215,7 +216,7 @@ support folder; they never read or write the live list. the app resolves a
 selected package from that same saved snapshot before downloading. version
 badges use the shared installed-version check, which requires a present dylib.
 the fixture UI smoke uses an injected cached index and makes no network
-request. no repository is bundled or added automatically.
+request. at this UI milestone, no repository was bundled or added automatically.
 the full Swift suite passed (404 core tests, 1 skipped, plus the Workbench and
 hook suites), the release app bundle built and verified, and the fixture UI
 smoke passed all 117 steps. its checks found no change to the live config,
@@ -266,3 +267,17 @@ served index and package matched the source byte for byte, including the
 package's indexed size and SHA-256. the installed Workbench 0.1.19 `dw repo
 inspect` read the live index successfully. no live repository subscription or
 tweak install was made during publication.
+
+## first-party default
+
+the live subscription store includes the Workbench example catalog by default.
+loading it makes no network request or disk write. an explicit check fetches
+its index, and every package still enters the ordinary install review. users
+can remove the default; an optional flag in the version 1 store remembers that
+choice while older Workbench builds can still read the file. stores from older
+Workbench builds gain the default once, without changing
+their saved subscriptions. fixture and preview stores start empty, so their
+tests and screenshots never use the live list or fetch the Pages catalog.
+the full Swift suite passed (408 core tests, 1 skipped, plus Workbench and hook
+tests), the app bundle built, and the fixture UI smoke passed 117/117 steps
+with the live config, daemon pid, app processes, and real Safe Mode unchanged.

@@ -1,9 +1,9 @@
 # dynject workbench example catalog
 
-this is an optional, user-added tweak repository. it contains packages built
-from this project's example source. Workbench does not add it automatically;
-its index and package metadata are unverified claims, and every install still
-uses the ordinary package review.
+this is the removable first-party default repository. it contains packages
+built from this project's example source. Workbench does not fetch it until
+the user checks indexes; its index and package metadata are unverified claims,
+and every install still uses the ordinary package review.
 
 index URL:
 

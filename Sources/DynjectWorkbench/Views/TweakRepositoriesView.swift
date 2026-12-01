@@ -99,7 +99,9 @@ struct TweakRepositoriesSheet: View {
                     ForEach(repositories.subscriptions, id: \.url) { subscription in
                         Button { selectedURL = subscription.url } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(subscription.index?.name ?? subscription.url.host ?? subscription.url.absoluteString)
+                                Text(subscription.url == TweakRepositorySubscriptions.defaultCatalogURL
+                                     ? "Dynject Workbench examples"
+                                     : subscription.index?.name ?? subscription.url.host ?? subscription.url.absoluteString)
                                     .fontWeight(selectedURL == subscription.url ? .semibold : .regular)
                                     .lineLimit(2)
                                 Text(subscription.url.absoluteString).font(.caption).foregroundStyle(.secondary)
@@ -133,6 +135,10 @@ struct TweakRepositoriesSheet: View {
                             .font(.headline)
                         Text("Unverified catalog: \(subscription.url.absoluteString)")
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        if subscription.url == TweakRepositorySubscriptions.defaultCatalogURL {
+                            Text("Included by default; you can remove it.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button("Remove") { repositories.remove(subscription.url) }

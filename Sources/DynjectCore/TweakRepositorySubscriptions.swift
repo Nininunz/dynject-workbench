@@ -1,9 +1,10 @@
 import Darwin
 import Foundation
 
-/// User-selected catalogs. Stored snapshots remain unverified claims, even after a successful fetch.
+/// Saved catalogs, including the removable first-party default. Snapshots remain unverified claims.
 public struct TweakRepositorySubscriptions {
     public static let maxSubscriptions = 32
+    public static let defaultCatalogURL = URL(string: "https://nininunz.github.io/dynject/index.json")!
     public static var defaultFile: URL {
         TweakLocations.defaultSupportDirectory.appendingPathComponent("Repositories/subscriptions.json")
     }
@@ -30,14 +31,31 @@ public struct TweakRepositorySubscriptions {
         var lastError: String?
         var snapshot: Data?
     }
-    private struct File: Codable { var formatVersion: Int; var repositories: [Record] }
+    private struct File: Codable {
+        var formatVersion: Int
+        var repositories: [Record]
+        // Older Workbench builds ignore this field and can still read the store.
+        var defaultCatalogSeeded: Bool?
+    }
 
     public let file: URL
+    private let seedDefaultCatalog: Bool
     private var records: [Record]
 
     public init(file: URL = Self.defaultFile) throws {
+        try self.init(file: file, seedDefaultCatalog: file.standardizedFileURL == Self.defaultFile.standardizedFileURL)
+    }
+
+    init(file: URL, seedDefaultCatalog: Bool) throws {
         self.file = file
-        guard FileManager.default.fileExists(atPath: file.path) else { records = []; return }
+        // Fixture stores start empty; the live store gets the default without a network request.
+        self.seedDefaultCatalog = seedDefaultCatalog
+        let defaultRecord = Record(url: Self.defaultCatalogURL.absoluteString, includePrereleases: false,
+                                   lastSuccess: nil, lastError: nil, snapshot: nil)
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            records = self.seedDefaultCatalog ? [defaultRecord] : []
+            return
+        }
         let bytes = try Data(contentsOf: file)
         guard bytes.count <= (Self.maxSubscriptions * (TweakRepository.maxIndexBytes * 2 + 4096)),
               let stored = try? JSONDecoder().decode(File.self, from: bytes), stored.formatVersion == 1,
@@ -53,7 +71,13 @@ public struct TweakRepositorySubscriptions {
             }
             if let snapshot = record.snapshot { _ = try TweakRepository.parse(snapshot) }
         }
-        records = stored.repositories
+        // Files without the marker predate the built-in catalog. Saving records its removal too.
+        if stored.defaultCatalogSeeded != true, self.seedDefaultCatalog,
+           !seen.contains(Self.defaultCatalogURL.absoluteString), stored.repositories.count < Self.maxSubscriptions {
+            records = [defaultRecord] + stored.repositories
+        } else {
+            records = stored.repositories
+        }
     }
 
     private static func failure(_ message: String) -> TweakRepository.Failure { .refused("Tweak repository: \(message)") }
@@ -64,7 +88,7 @@ public struct TweakRepositorySubscriptions {
                                                 attributes: [.posixPermissions: 0o700])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(File(formatVersion: 1, repositories: updated))
+        let data = try encoder.encode(File(formatVersion: 1, repositories: updated, defaultCatalogSeeded: true))
         try data.write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
@@ -85,8 +109,9 @@ public struct TweakRepositorySubscriptions {
     /// Reload under the lock so two Workbench or dw processes cannot save stale copies.
     private mutating func change(_ edit: (inout [Record]) throws -> Bool) throws {
         let file = self.file
+        let seedDefaultCatalog = self.seedDefaultCatalog
         let latest = try Self.withWriteLock(for: file) {
-            var current = try Self(file: file)
+            var current = try Self(file: file, seedDefaultCatalog: seedDefaultCatalog)
             if try edit(&current.records) { try current.save(current.records) }
             return current.records
         }
