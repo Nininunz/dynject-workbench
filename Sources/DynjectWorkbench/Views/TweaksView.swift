@@ -39,12 +39,17 @@ struct TweaksView: View {
                         .help(model.canInstallTweaks ? "Install a built tweak folder: dylib, config and restart in one step"
                                                      : (model.installBlocker ?? ""))
                         .accessibilityIdentifier("tweak-install")
-                    Button("Approve All…") { model.beginApproveAll() }
+                    Button { model.beginApproveAll() } label: { Image(systemName: "checkmark.seal") }
                         .disabled(!model.canInstallTweaks)
                         .help("Approve the installed build of every tweak (dylib-sha256 lines), reviewed first")
+                        .accessibilityLabel("Approve All…")
                         .accessibilityIdentifier("tweak-approve-all")
-                    Button("Reload") { model.loadTweaks() }
-                    Button("Open Tweaks Folder") { openFolder() }
+                    Button { model.loadTweaks() } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Reload tweaks")
+                        .accessibilityLabel("Reload tweaks")
+                    Button { openFolder() } label: { Image(systemName: "folder") }
+                        .help("Open Tweaks Folder")
+                        .accessibilityLabel("Open Tweaks Folder")
                     Button { showAppleMenuOptions.toggle() } label: { Image(systemName: "apple.logo") }
                         .help("Apple-menu items (MenuLoader)")
                         .accessibilityIdentifier("applemenu-options")
@@ -225,12 +230,17 @@ struct TweakDetail: View {
         let exists = FileManager.default.fileExists(atPath: model.tweakFilePath(m.dylib))
         let loadedIn = model.appsWithTweakLoaded(m)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(m.name).font(.title2.weight(.semibold))
-                if let v = m.version { Text("v\(v)").foregroundStyle(.secondary) }
-                if let a = m.author { Text("by \(a)").foregroundStyle(.secondary) }
-                Spacer()
-                Button("Revert Session") { model.revertTweak(m.id) }
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.name).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    HStack(spacing: 8) {
+                        if let v = m.version { Text("v\(v)") }
+                        if let a = m.author { Text("by \(a)") }
+                    }
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Revert") { model.revertTweak(m.id) }
                     .disabled(!settings.hasSessionChanges)
                     .help("Restore this tweak's settings to how they were when you opened Workbench")
                     .accessibilityIdentifier("tweak-revert")
@@ -312,7 +322,6 @@ struct TweakItemRow: View {
             }
             .disabled(!isSet)
         }
-        .badge(isSet ? Text("•") : nil)
     }
 }
 

@@ -61,7 +61,10 @@ public struct TweakControl: View {
                 }
             }
         case .choice:
-            if item.options.count <= 3 && !compact {
+            // A segmented picker keeps every option visible at once. Long titles can force a grouped
+            // Form row wider than its card, so use a menu for those choices.
+            let titles = item.options.map(\.title)
+            if !compact && titles.count <= 3 && titles.joined().count <= 28 && titles.allSatisfy({ $0.count <= 14 }) {
                 Picker(item.title, selection: $value) {
                     ForEach(item.options, id: \.value) { o in Text(o.title).tag(o.value) }
                 }
