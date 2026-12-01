@@ -220,4 +220,24 @@ hook suites), the release app bundle built and verified, and the fixture UI
 smoke passed all 117 steps. its checks found no change to the live config,
 dynjectd pid, running app processes, or real Safe Mode state. the smoke test
 did not fetch or install a third-party package; that path remains covered by
-the package fixture tests and needs a VM trial before release.
+the package fixture tests.
+
+## disposable VM repository trial
+
+run `./tools/vm/repository/test.sh` from the Workbench checkout. it builds the
+guest trial and `dw` from source, packs the Title Badge example, generates a
+temporary local HTTPS certificate and repository index, then uses the shared
+VM runner to restore the `clean-dynject-test` snapshot and start `Dynject Test`
+disposably. the guest checks the package hashes, fetches the index and package
+over HTTPS, verifies the listed digest and package identity, runs the normal
+installer against a fixture root, and checks the installed dylib, manifest,
+and recorded repository origin. it refuses administrator privileges during
+the fixture install. the HTTPS certificate is trusted only by that guest
+process through `CURL_CA_BUNDLE`; system trust is unchanged.
+
+the trial passed on 2026-11-30. its summary reported a successful HTTPS fetch,
+package digest and identity check, normal fixture install, and origin check;
+`trial.err` was empty. the VM runner collected the result and
+discarded guest changes. this exercises the network-to-install path in the
+guest; the Workbench browser itself was exercised by the host fixture UI
+smoke, which uses a cached index and makes no network request.

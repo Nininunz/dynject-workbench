@@ -9,6 +9,7 @@ let package = Package(
         .executable(name: "dw", targets: ["dw"]),
         .executable(name: "DynjectEngineInstallVM", targets: ["DynjectEngineInstallVM"]),
         .executable(name: "DynjectEngineInstall", targets: ["DynjectEngineInstall"]),
+        .executable(name: "DynjectRepositoryVMTrial", targets: ["DynjectRepositoryVMTrial"]),
         .library(name: "DynjectCore", targets: ["DynjectCore"]),
     ],
     targets: [
@@ -24,6 +25,8 @@ let package = Package(
         .executableTarget(name: "DynjectEngineInstallVM", dependencies: ["DynjectCore"]),
         // Fixed-path host helper. Built and tested in the VM; deployment requires explicit review.
         .executableTarget(name: "DynjectEngineInstall", dependencies: ["DynjectCore"]),
+        // Guest-only repository download and fixture install trial; never bundled in Workbench.
+        .executableTarget(name: "DynjectRepositoryVMTrial", dependencies: ["DynjectCore"]),
         // Header-only SDK for tweak authors (TweakSDK/include/DynjectTweak.h).
         .target(name: "DynjectTweakSDK", path: "TweakSDK", publicHeadersPath: "include",
                 cSettings: [.unsafeFlags(["-fobjc-arc"])]),
