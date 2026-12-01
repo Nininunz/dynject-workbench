@@ -30,7 +30,7 @@ unreleased
   stapled archive also updated and relaunched in a fresh disposable vm;
   gatekeeper accepted the installed app.
 - known issue: the manual update command is missing from the released app menu.
-  moving from 0.1.22 to the next version will require a manual app install.
+  moving from 0.1.22 to 0.1.23 requires a manual app install.
 
 
 0.1.21 (2026-11-30)

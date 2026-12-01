@@ -15,8 +15,8 @@ without those build values, the updater is inactive and the menu item is
 hidden. the 0.1.21 build has no app update feed or key, so moving from 0.1.21
 to 0.1.22 requires a manual app install. the released 0.1.22 app embeds the
 production feed and key, but its update command is hidden by a menu-group
-replacement mistake. moving from 0.1.22 to the next version also requires a
-manual app install. the 0.1.23 source fixes the command.
+replacement mistake. moving from 0.1.22 to 0.1.23 also requires a manual app
+install. 0.1.23 restores the command for later updates.
 
 the normal feed must use https. localhost http is reserved for disposable vm
 trials and additionally requires `WORKBENCH_UPDATE_ALLOW_LOCALHOST=1` at
@@ -180,5 +180,6 @@ guest verified the app's deep strict signature and gatekeeper acceptance. the
 installed app reported version 0.1.23, build 24. its app menu showed "Check for
 Workbench Updates…" and the shortcut; selecting it opened sparkle, which
 reported public 0.1.22 as the newest available release while 0.1.23 was
-running. the guest test passed. 0.1.23 has not been published or installed on
-the host.
+running. the guest test passed. the public 0.1.23 release asset matched the
+signed local zip byte for byte, and the signed production feed now advertises
+that asset. 0.1.23 has not been installed on the host.
