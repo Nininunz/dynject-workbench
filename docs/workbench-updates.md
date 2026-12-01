@@ -17,10 +17,71 @@ the normal feed must use https. localhost http is reserved for disposable vm
 trials and additionally requires `WORKBENCH_UPDATE_ALLOW_LOCALHOST=1` at
 build time. do not set it for a release.
 
-sparkle's ed25519 signing key for workbench releases must be distinct from the
-engine release key. its public half belongs in the built app; the private
-half stays outside the repos. a release archive, appcast, and hosting process
-are still needed before this updater can ship enabled.
+the separate workbench ed25519 key is in this mac's login Keychain under
+sparkle account `dynject-workbench`. its public half is
+`tools/workbench-updates/public.key` (sha-256 of the decoded key:
+`74b96c8ed9f1f3f828b17cda57bd9307d96a9b3e1cd6138ba6b9d65350a6d77c`).
+the private half stays outside the repos. the build embeds a requirement for
+signed feeds and signature verification before archive extraction.
+
+the production feed URL is
+`https://raw.githubusercontent.com/Nininunz/dynject-workbench/main/updates/appcast.xml`.
+the tracked feed is signed and empty, so it advertises no unpublished archive.
+it becomes available only after this commit is pushed. github release assets
+will hold the zip archives at the urls made by the staging script.
+
+## release staging and activation
+
+the stage script checks that the checkout is clean, the version is untagged,
+and the keychain public key matches the pinned public key. bump the version in
+`Resources/Info.plist` and `Sources/DynjectCore/WorkbenchInfo.swift`, update
+the changelog, commit, and then run:
+
+```sh
+./tools/workbench-updates/stage.sh
+```
+
+it builds the app with the production feed and key, preserves framework
+symlinks in a zip, makes a signed appcast, and verifies both signatures. for a
+public binary release, set `SIGN_IDENTITY` to a Developer ID Application
+identity and `WORKBENCH_NOTARY_PROFILE` to a configured notarytool keychain
+profile. the script submits the signed zip, staples the app, re-archives it,
+and then signs the final archive and feed. the output is under
+`build/workbench-update-stage/v<version>/`; it is ignored by git. the script
+does not tag, push, or publish anything. a local 0.1.21
+staging exercise passed before the existing-tag refusal was added; that
+artifact is only a test and must not be published as v0.1.21.
+
+once the exact zip is a public asset of the matching github release, run
+`./tools/workbench-updates/activate-feed.sh <version>`. it downloads the
+public archive, compares every byte to the signed local archive, verifies the
+signed feed and archive again, requires a Developer ID signature and stapled
+notarization ticket, then copies the new feed into `updates/`. review, commit,
+and push that feed change separately. this ordering avoids advertising an
+unavailable download.
+
+the default app build is signed ad hoc. that is enough for local vm trials but
+not a general public mac app release. this mac has a Developer ID Application
+identity; a signed build passed deep verification and all sparkle components
+had the same team identifier as the app. an encrypted key backup, configured
+notarytool profile, and a vm trial of this exact release path are still needed
+before publishing a workbench binary. the engine release key is never used for
+this app updater.
+
+## key backup
+
+the keychain item is encrypted by macos but needs a separate backup before a
+public release. in a local Terminal, run
+`./tools/workbench-updates/backup-key.sh`; it asks twice for a passphrase of at
+least 16 characters and writes a new, owner-only encrypted file at
+`~/Documents/dynject-workbench-update-key-v1.dwkey`. it checks that the saved
+key derives the pinned public key. verify it later with
+`./tools/workbench-updates/verify-key-backup.sh`. keep the passphrase separate
+and copy the encrypted file off this mac. the backup uses a random salt,
+pbkdf2-hmac-sha256 with 600,000 iterations, and aes-256-gcm; the tool has a
+round-trip and tamper selftest. `swift tools/workbench-updates/key-backup.swift
+restore <backup> tools/workbench-updates/public.key` restores into a missing
+keychain account and refuses to replace an existing key.
 
 ## milestone 1 vm trial and audit
 
@@ -33,7 +94,5 @@ fail. the negative archive was checked with sparkle's signing tool, not through
 the app's user interface.
 
 the audit kept sparkle rather than building a second app installer. sparkle
-already handles the appcast, signature check, replacement, and relaunch. the
-remaining release work is a durable workbench key, production feed, archive
-publishing, and a release trial using the production signing path. none of the
-disposable test key, appcast, or archives are release material.
+already handles the appcast, signature check, replacement, and relaunch. none
+of the disposable test key, appcast, or archives are release material.

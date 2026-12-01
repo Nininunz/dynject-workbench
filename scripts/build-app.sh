@@ -43,6 +43,8 @@ if [ -n "${WORKBENCH_UPDATE_FEED_URL:-}" ] || [ -n "${WORKBENCH_UPDATE_PUBLIC_KE
   esac
   /usr/libexec/PlistBuddy -c "Add :SUFeedURL string $WORKBENCH_UPDATE_FEED_URL" "$APP/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $WORKBENCH_UPDATE_PUBLIC_KEY" "$APP/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Add :SURequireSignedFeed bool true' "$APP/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Add :SUVerifyUpdateBeforeExtraction bool true' "$APP/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c 'Add :SUEnableAutomaticChecks bool false' "$APP/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c 'Add :SUAllowsAutomaticUpdates bool false' "$APP/Contents/Info.plist"
   case "$WORKBENCH_UPDATE_FEED_URL" in
@@ -59,8 +61,29 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # Signature with the hardened runtime. No entitlements: not sandboxed, because the app has to
 # read /opt/dynject, run ps/lsof/launchctl, and hand protected writes to osascript.
-# Nested code first: the bundle's signature seals the already-signed dw.
+# A distribution identity must also sign Sparkle's nested code with the same team.
+# Follow Sparkle's documented inside-out order; Downloader keeps its entitlements.
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  SPARKLE_BUNDLE="$APP/Contents/Frameworks/Sparkle.framework"
+  SPARKLE_VERSION="$SPARKLE_BUNDLE/Versions/Current"
+  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" "$SPARKLE_VERSION/XPCServices/Installer.xpc"
+  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" --preserve-metadata=entitlements "$SPARKLE_VERSION/XPCServices/Downloader.xpc"
+  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" "$SPARKLE_VERSION/Autoupdate"
+  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" "$SPARKLE_VERSION/Updater.app"
+  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" "$SPARKLE_BUNDLE"
+fi
+# Nested code first: the bundle's signature seals the already-signed framework and dw.
 codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" --identifier local.dynject.dw "$APP/Contents/MacOS/dw"
 codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TS" "$APP"
 codesign --verify --deep --strict "$APP"
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  APP_TEAM=$(codesign -dv --verbose=4 "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+  [ -n "$APP_TEAM" ] && [ "$APP_TEAM" != 'not set' ] || { echo 'app signing team missing' >&2; exit 1; }
+  for SIGNED_COMPONENT in "$SPARKLE_BUNDLE" "$SPARKLE_VERSION/XPCServices/Installer.xpc" \
+    "$SPARKLE_VERSION/XPCServices/Downloader.xpc" "$SPARKLE_VERSION/Autoupdate" \
+    "$SPARKLE_VERSION/Updater.app"; do
+    COMPONENT_TEAM=$(codesign -dv --verbose=4 "$SIGNED_COMPONENT" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+    [ "$COMPONENT_TEAM" = "$APP_TEAM" ] || { echo "signing team mismatch: $SIGNED_COMPONENT" >&2; exit 1; }
+  done
+fi
 echo "Built $APP"
