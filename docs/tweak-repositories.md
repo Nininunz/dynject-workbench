@@ -160,8 +160,7 @@ prerelease selection, and version comparison. `dw repo check` compares only
 manifests with a valid semantic version and an existing installed dylib. the
 full Swift suite passed (401 tests, 1 skipped). updates from two repositories
 remain separate claims, so the CLI prints each source URL and never selects a
-package for installation. concurrent CLI writes to the same subscription file
-are not coordinated yet; the app UI milestone should use one store owner.
+package for installation.
 
 ## package download audit
 
@@ -241,3 +240,12 @@ package digest and identity check, normal fixture install, and origin check;
 discarded guest changes. this exercises the network-to-install path in the
 guest; the Workbench browser itself was exercised by the host fixture UI
 smoke, which uses a cached index and makes no network request.
+
+## shared-store write audit
+
+Workbench and `dw` can edit the same subscription file. edits and completed
+index fetches now take a lock on a separate file, reload the latest store,
+and save only the intended change. a fetch runs outside that lock; if another
+process removes its repository while it runs, the result does not restore it.
+other added repositories and prerelease choices survive the fetch. the data
+file remains atomically replaced, so readers see a complete snapshot.

@@ -104,6 +104,55 @@ final class TweakRepositoryTests: XCTestCase {
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
     }
 
+    func testStaleEditorsPreserveEachOthersChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-edit-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let first = "https://example.org/first.json"
+        let second = "https://example.org/second.json"
+        var workbench = try TweakRepositorySubscriptions(file: file)
+        var cli = try TweakRepositorySubscriptions(file: file)
+        try workbench.add(first)
+        try cli.add(second)
+        XCTAssertEqual(try TweakRepositorySubscriptions(file: file).subscriptions.map(\.url.absoluteString), [first, second])
+        try workbench.setPrereleases(true, for: second)
+        try cli.remove(first)
+        let saved = try TweakRepositorySubscriptions(file: file).subscriptions
+        XCTAssertEqual(saved.map(\.url.absoluteString), [second])
+        XCTAssertTrue(saved[0].includePrereleases)
+    }
+
+    func testRefreshPreservesConcurrentEditAndDoesNotResurrectRemoval() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-refresh-edit-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let first = "https://example.org/first.json"
+        let second = "https://example.org/second.json"
+        var check = try TweakRepositorySubscriptions(file: file)
+        try check.add(first)
+        let bytes = try index([])
+        try check.refresh(fetcher: { _, _ in
+            var cli = try TweakRepositorySubscriptions(file: file)
+            try cli.add(second, includePrereleases: true)
+            return bytes
+        })
+        var saved = try TweakRepositorySubscriptions(file: file).subscriptions
+        XCTAssertEqual(saved.map(\.url.absoluteString), [first, second])
+        XCTAssertEqual(saved[0].index?.name, "example tweaks")
+        XCTAssertTrue(saved[1].includePrereleases)
+
+        try check.refresh(fetcher: { url, _ in
+            if url.absoluteString == first {
+                var cli = try TweakRepositorySubscriptions(file: file)
+                try cli.remove(first)
+            }
+            return bytes
+        })
+        saved = try TweakRepositorySubscriptions(file: file).subscriptions
+        XCTAssertEqual(saved.map(\.url.absoluteString), [second])
+        XCTAssertTrue(saved[0].includePrereleases)
+    }
+
     func testUpdateCandidatesRespectInstalledVersionAndPrereleaseChoice() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-store-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }

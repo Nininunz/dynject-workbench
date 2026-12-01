@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// User-selected catalogs. Stored snapshots remain unverified claims, even after a successful fetch.
@@ -56,7 +57,6 @@ public struct TweakRepositorySubscriptions {
     }
 
     private static func failure(_ message: String) -> TweakRepository.Failure { .refused("Tweak repository: \(message)") }
-    private func failure(_ message: String) -> TweakRepository.Failure { Self.failure(message) }
 
     private func save(_ updated: [Record]) throws {
         let parent = file.deletingLastPathComponent()
@@ -69,6 +69,30 @@ public struct TweakRepositorySubscriptions {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
+    /// Use a separate, stable inode: atomic replacement changes the data file's inode.
+    private static func withWriteLock<T>(for file: URL, _ body: () throws -> T) throws -> T {
+        let parent = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let descriptor = open(file.path + ".lock", O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else { throw failure("cannot open subscription lock") }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX) == 0 else { throw failure("cannot lock subscriptions") }
+        defer { flock(descriptor, LOCK_UN) }
+        return try body()
+    }
+
+    /// Reload under the lock so two Workbench or dw processes cannot save stale copies.
+    private mutating func change(_ edit: (inout [Record]) throws -> Bool) throws {
+        let file = self.file
+        let latest = try Self.withWriteLock(for: file) {
+            var current = try Self(file: file)
+            if try edit(&current.records) { try current.save(current.records) }
+            return current.records
+        }
+        records = latest
+    }
+
     public var subscriptions: [Subscription] {
         records.map { record in
             Subscription(url: URL(string: record.url)!, includePrereleases: record.includePrereleases,
@@ -79,54 +103,69 @@ public struct TweakRepositorySubscriptions {
 
     public mutating func add(_ rawURL: String, includePrereleases: Bool = false) throws {
         let url = try TweakRepository.checkedURL(rawURL)
-        guard records.count < Self.maxSubscriptions else { throw failure("at most 32 subscriptions") }
-        guard !records.contains(where: { $0.url == url.absoluteString }) else { throw failure("repository already added") }
-        let updated = records + [Record(url: url.absoluteString, includePrereleases: includePrereleases,
-                                        lastSuccess: nil, lastError: nil, snapshot: nil)]
-        try save(updated)
-        records = updated
+        try change { records in
+            guard records.count < Self.maxSubscriptions else { throw Self.failure("at most 32 subscriptions") }
+            guard !records.contains(where: { $0.url == url.absoluteString }) else { throw Self.failure("repository already added") }
+            records.append(Record(url: url.absoluteString, includePrereleases: includePrereleases,
+                                  lastSuccess: nil, lastError: nil, snapshot: nil))
+            return true
+        }
     }
 
     public mutating func remove(_ rawURL: String) throws {
         let url = try TweakRepository.checkedURL(rawURL)
-        let updated = records.filter { $0.url != url.absoluteString }
-        guard updated.count != records.count else { throw failure("repository not found") }
-        try save(updated)
-        records = updated
+        try change { records in
+            let count = records.count
+            records.removeAll { $0.url == url.absoluteString }
+            guard records.count != count else { throw Self.failure("repository not found") }
+            return true
+        }
     }
 
     public mutating func setPrereleases(_ enabled: Bool, for rawURL: String) throws {
         let url = try TweakRepository.checkedURL(rawURL)
-        guard let offset = records.firstIndex(where: { $0.url == url.absoluteString }) else { throw failure("repository not found") }
-        var updated = records
-        updated[offset].includePrereleases = enabled
-        try save(updated)
-        records = updated
+        try change { records in
+            guard let offset = records.firstIndex(where: { $0.url == url.absoluteString }) else {
+                throw Self.failure("repository not found")
+            }
+            records[offset].includePrereleases = enabled
+            return true
+        }
     }
 
     /// A failed fetch records its error while preserving the last valid index and fetch time.
     public mutating func refresh(fetcher: (URL, Int) throws -> Data, now: Date = Date(),
                                  shouldContinue: () -> Bool = { true },
                                  progress: (Int, Int) -> Void = { _, _ in }) throws {
-        var updated = records
-        for offset in updated.indices {
+        let targets = records.map(\.url)
+        for (offset, rawURL) in targets.enumerated() {
             guard shouldContinue() else { break }
-            let url = URL(string: updated[offset].url)!
+            let url = URL(string: rawURL)!
+            let outcome: Result<Data, Error>
             do {
                 let bytes = try fetcher(url, TweakRepository.maxIndexBytes)
                 _ = try TweakRepository.parse(bytes)
-                updated[offset].snapshot = bytes
-                updated[offset].lastSuccess = now
-                updated[offset].lastError = nil
+                outcome = .success(bytes)
             } catch {
-                let printable = error.localizedDescription.unicodeScalars.map {
-                    CharacterSet.controlCharacters.contains($0) ? " " : String($0)
-                }.joined()
-                updated[offset].lastError = String(printable.prefix(500))
+                outcome = .failure(error)
             }
-            try save(updated)
-            records = updated
-            progress(offset + 1, updated.count)
+            try change { records in
+                // Another process may have removed this source while its fetch was in flight.
+                guard let current = records.firstIndex(where: { $0.url == rawURL }) else { return false }
+                switch outcome {
+                case let .success(bytes):
+                    records[current].snapshot = bytes
+                    records[current].lastSuccess = now
+                    records[current].lastError = nil
+                case let .failure(error):
+                    let printable = error.localizedDescription.unicodeScalars.map {
+                        CharacterSet.controlCharacters.contains($0) ? " " : String($0)
+                    }.joined()
+                    records[current].lastError = String(printable.prefix(500))
+                }
+                return true
+            }
+            progress(offset + 1, targets.count)
         }
     }
 
