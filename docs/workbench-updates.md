@@ -27,10 +27,10 @@ signed feeds and signature verification before archive extraction.
 
 the production feed URL is
 `https://raw.githubusercontent.com/Nininunz/dynject-workbench/main/updates/appcast.xml`.
-the tracked feed starts signed and empty, so it advertises no unpublished
-archive. activate it only after the matching github release asset is public.
-github release assets hold the zip archives at the urls made by the staging
-script.
+the tracked feed is signed and advertises only verified public release
+archives. github release assets hold the zip archives at the urls made by the
+staging script. the first 0.1.22 feed entry was activated after its public
+archive matched the signed local archive byte for byte.
 
 ## release staging and activation
 
@@ -106,6 +106,12 @@ stapling and validation passed. the final archive at
 `build/workbench-update-stage/v0.1.22/Dynject-Workbench-0.1.22.zip` has sha-256
 `e432d1d477dd1f7eacfd77aa7e423c71d70de7e046b2c3d91a7756ecce539e88`.
 the verified archive was reserved for the v0.1.22 release.
+
+the public [v0.1.22 release](https://github.com/Nininunz/dynject-workbench/releases/tag/v0.1.22)
+holds that exact archive. github reports the same sha-256 and size (5,596,012
+bytes). `activate-feed.sh 0.1.22` downloaded and compared the asset byte for
+byte, rechecked the signed feed and archive, verified the Developer ID
+signature and stapled ticket, then copied the feed to `updates/appcast.xml`.
 
 a fresh disposable `Dynject Test` guest updated from a temporary 0.1.21 app
 using a localhost signed appcast that referenced the exact final archive.
