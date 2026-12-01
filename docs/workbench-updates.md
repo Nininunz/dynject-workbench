@@ -63,10 +63,9 @@ unavailable download.
 the default app build is signed ad hoc. that is enough for local vm trials but
 not a general public mac app release. this mac has a Developer ID Application
 identity; a signed build passed deep verification and all sparkle components
-had the same team identifier as the app. a configured notarytool profile, an
-off-mac copy of the encrypted key backup, and a vm trial of the final stapled
-archive are still needed before publishing a workbench binary. the engine
-release key is never used for this app updater.
+had the same team identifier as the app. the final stapled archive passed a
+disposable vm update trial. the engine release key is never used for this app
+updater.
 
 ## key backup
 
@@ -87,17 +86,35 @@ the owner created the encrypted backup on 2026-11-30. the tool decrypted the
 new file and matched its public-key fingerprint to the pinned key; the file
 was also checked to be owner-only (`0600`). its sha-256 is
 `efe4ba35d5448e388c256be6be07825384331e7110fe42d15e7ddd4a2fbe8076`.
-an off-mac copy is still needed before publication.
+the owner approved a copy to `iCloud Drive/Dynject Release Key Backup/` on
+2026-11-30. the copied 0600 file has the same byte count and sha-256 as the
+Documents backup. completion of iCloud's remote synchronization was not
+independently confirmed.
 
 ## 0.1.22 signed-feed vm trial
 
-the 0.1.22 source is committed locally, with build number 23. the stager
-produced a zip containing a Developer ID signed app and a signed appcast under
-`build/workbench-update-stage/v0.1.22/`. the zip sha-256 is
+the 0.1.22 source is committed locally, with build number 23. an initial
+Developer ID signed archive and signed appcast were staged for the vm. that
+archive's sha-256 is
 `d6a2431f70948be46fdba514dfb6dd2375006a0aabe83cbbeaf850d647b93417`.
-it has not been notarized or published.
+it was not notarized or published and was moved to
+`build/workbench-update-stage/v0.1.22-vm-trial/` before the final build. apple
+accepted notarization submission `3e3d6998-9ae3-4922-b46f-ff4fa9f017a9`.
+stapling and validation passed. the final archive at
+`build/workbench-update-stage/v0.1.22/Dynject-Workbench-0.1.22.zip` has sha-256
+`e432d1d477dd1f7eacfd77aa7e423c71d70de7e046b2c3d91a7756ecce539e88`.
+it remains unpublished.
 
-a disposable `Dynject Test` guest started with a temporary 0.1.21 app signed
+a fresh disposable `Dynject Test` guest updated from a temporary 0.1.21 app
+using a localhost signed appcast that referenced the exact final archive.
+sparkle downloaded and installed 0.1.22, then relaunched workbench. the
+installed app reported version 0.1.22/build 23, and bundled `dw --version`
+reported 0.1.22. deep strict codesign verification passed in the guest;
+gatekeeper accepted the installed app as `Notarized Developer ID`. the final
+archive was also extracted on the host, where deep strict codesign and stapled
+ticket validation passed.
+
+the earlier vm trial started with a temporary 0.1.21 app signed
 by the same Developer ID. that starter embedded the production public key and
 required a signed feed, but pointed at a guest-only localhost server. the
 server's appcast and 0.1.22 archive were signed with the production workbench
@@ -105,8 +122,8 @@ key. sparkle offered 0.1.22, downloaded it, installed it, and relaunched the
 app. the installed bundle reported version 0.1.22/build 23, its bundled `dw`
 reported 0.1.22, both signed-feed switches remained on, and deep strict
 codesign verification passed. the temporary update trigger in the starter was
-removed from source before staging 0.1.22. the vm was stopped in disposable
-mode after the trial.
+removed from source before staging 0.1.22. both vm trials ended in disposable
+mode, and the guest was stopped after each trial.
 
 separate local checks changed a byte in each of the signed appcast and archive;
 sparkle's verifier rejected both. these two negative checks did not run
