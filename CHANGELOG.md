@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.25 (2026-12-01)
+-------------------
+
 - keep long tweak choices inside their settings card by using a menu, and make
   the Tweaks header and action bar fit narrower windows. remove the detached
   saved-value dot from setting rows.
