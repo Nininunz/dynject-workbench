@@ -8,11 +8,15 @@ or update the engine.
 
 the app bundles sparkle 2.10.1. the build script accepts
 `WORKBENCH_UPDATE_FEED_URL` and `WORKBENCH_UPDATE_PUBLIC_KEY` together. when
-both are present, the app menu offers "check for workbench updates…". checks
+both are present in 0.1.23 and later, the app menu offers "check for workbench
+updates…". checks
 and installs are manual: scheduled checks and automatic installs are disabled.
 without those build values, the updater is inactive and the menu item is
 hidden. the 0.1.21 build has no app update feed or key, so moving from 0.1.21
-to 0.1.22 requires a manual app install.
+to 0.1.22 requires a manual app install. the released 0.1.22 app embeds the
+production feed and key, but its update command is hidden by a menu-group
+replacement mistake. moving from 0.1.22 to the next version also requires a
+manual app install. the 0.1.23 source fixes the command.
 
 the normal feed must use https. localhost http is reserved for disposable vm
 trials and additionally requires `WORKBENCH_UPDATE_ALLOW_LOCALHOST=1` at
@@ -150,3 +154,15 @@ the app's user interface.
 the audit kept sparkle rather than building a second app installer. sparkle
 already handles the appcast, signature check, replacement, and relaunch. none
 of the disposable test key, appcast, or archives are release material.
+
+## 0.1.23 updater menu correction
+
+after the 0.1.22 host install, the app menu showed About but not "Check for
+Workbench Updates…" despite the installed app's feed, public key, and signed
+feed switches being present. the source had added the update command after
+the app-info group and then replaced that group. the 0.1.23 candidate puts
+both commands inside the replacement group. a disposable `Dynject Test` guest
+showed the update command and its shortcut in the app menu. clicking it opened
+sparkle, which reported that the public 0.1.22 release was the newest
+available while the candidate was running as 0.1.23. the candidate was built
+ad hoc for that guest test; it is not a public release.

@@ -8,6 +8,15 @@ unreleased
 ----------
 
 
+0.1.23 (prepared locally)
+-------------------------
+
+- put the workbench update command in the app-info menu group with About. in
+  0.1.22, replacing that group hid the command and its shortcut. a disposable
+  vm showed the fixed menu and sparkle completed a check against the public
+  signed feed.
+
+
 0.1.22 (2026-11-30)
 -------------------
 
@@ -20,6 +29,8 @@ unreleased
   completed in the disposable vm. the final Developer ID signed, notarized,
   stapled archive also updated and relaunched in a fresh disposable vm;
   gatekeeper accepted the installed app.
+- known issue: the manual update command is missing from the released app menu.
+  moving from 0.1.22 to the next version will require a manual app install.
 
 
 0.1.21 (2026-11-30)

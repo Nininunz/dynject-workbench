@@ -28,12 +28,6 @@ struct DynjectWorkbenchApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {}
-            CommandGroup(after: .appInfo) {
-                if let updater {
-                    Button("Check for Workbench Updates…") { updater.checkForUpdates(nil) }
-                        .keyboardShortcut("u", modifiers: [.command, .shift])
-                }
-            }
             CommandGroup(replacing: .appInfo) {
                 Button("About Dynject Workbench") {
                     let credits = NSAttributedString(
@@ -41,6 +35,10 @@ struct DynjectWorkbenchApp: App {
                         attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
                                      .foregroundColor: NSColor.labelColor])
                     NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+                }
+                if let updater {
+                    Button("Check for Workbench Updates…") { updater.checkForUpdates(nil) }
+                        .keyboardShortcut("u", modifiers: [.command, .shift])
                 }
             }
         }
