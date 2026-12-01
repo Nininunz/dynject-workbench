@@ -7,7 +7,7 @@
       "name": "Title Badge",
       "summary": "Proof-of-concept tweak: a badge in every window's titlebar. Uses only public AppKit API.",
       "version": "0.1.0",
-      "url": "https://raw.githubusercontent.com/Nininunz/dynject-workbench/main/catalog/packages/local.dynject.titlebadge-0.1.0.dwtweak",
+      "url": "https://nininunz.github.io/dynject/packages/local.dynject.titlebadge-0.1.0.dwtweak",
       "sha256": "2069cb9146d5109d4db46361307a926997a6bea69b250b939ccce9a5378f67d0",
       "size": 89255
     }

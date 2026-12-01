@@ -5,9 +5,9 @@ from this project's example source. Workbench does not add it automatically;
 its index and package metadata are unverified claims, and every install still
 uses the ordinary package review.
 
-index URL after publication:
+index URL:
 
-    https://raw.githubusercontent.com/Nininunz/dynject-workbench/main/catalog/index.json
+    https://nininunz.github.io/dynject/index.json
 
 to add a new version, update the tweak's manifest version, build and test its
 source, then run `./tools/catalog/add-package.sh Examples/TitleBadge` from the
@@ -19,6 +19,12 @@ network-to-install guest trial. publish the index and packages in one commit.
 never replace the bytes of an existing versioned package; bump its version
 instead.
 
-the source repository serves these files directly over HTTPS. no GitHub Pages
-setting or separate package server is needed. the packages are built locally
-and ad-hoc signed, so their signatures do not establish a publisher identity.
+the Workbench repository keeps the source and package generator. stage the
+catalog into a checkout of `Nininunz/nininunz.github.io` with
+`./tools/catalog/stage-pages.sh <pages-checkout>`, then publish that checkout.
+the packages are built locally and ad-hoc signed, so their signatures do not
+establish a publisher identity.
+
+after publishing, check that the index and each package return direct HTTPS
+200 responses, then compare their served bytes against the local index's
+size and SHA-256. `dw repo inspect` can read the live index without saving it.

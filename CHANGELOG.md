@@ -11,7 +11,7 @@ unreleased
   `dw` process. a completed check does not restore a repository removed while
   its index was downloading.
 - an optional example catalog packages Title Badge for users who add its index
-  URL themselves. it is hosted with the Workbench source after publication.
+  URL themselves. it is served from `nininunz.github.io/dynject/`.
 
 
 0.1.19 (2026-11-30)

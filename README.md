@@ -123,6 +123,13 @@ first steps
    tweaks at launch. textedit's apple menu now has a dynject submenu.
 5. write your own: `dw new MyTweak --app com.apple.TextEdit`. see TWEAKS.md.
 
+the optional [example tweak catalog](https://nininunz.github.io/dynject/) can be
+added in workbench -> tweaks -> repositories with this index URL:
+
+    https://nininunz.github.io/dynject/index.json
+
+checking it lists packages; each download still opens the normal install review.
+
 
 when you break something
 ------------------------

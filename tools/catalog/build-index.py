@@ -12,7 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "catalog"
 PACKAGES = CATALOG / "packages"
-BASE_URL = "https://raw.githubusercontent.com/Nininunz/dynject-workbench/main/catalog/packages/"
+BASE_URL = "https://nininunz.github.io/dynject/packages/"
 
 
 def entry(path: Path) -> dict:

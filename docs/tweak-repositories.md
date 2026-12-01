@@ -1,8 +1,9 @@
 # tweak repositories (v1 contract)
 
 status: the contract, parser, subscriptions, checked package download, and
-Workbench repository UI are built. an optional example catalog is prepared in
-`catalog/`. this is separate from the
+Workbench repository UI are built. an optional example catalog is published at
+`https://nininunz.github.io/dynject/index.json` from the source in `catalog/`.
+this is separate from the
 first-party signed engine release feed in [engine-updates.md](engine-updates.md).
 
 ## purpose and trust
@@ -253,3 +254,15 @@ and save only the intended change. a fetch runs outside that lock; if another
 process removes its repository while it runs, the result does not restore it.
 other added repositories and prerelease choices survive the fetch. the data
 file remains atomically replaced, so readers see a complete snapshot.
+
+## example catalog publication
+
+the Workbench source repository holds the package, index generator, and a
+staging script. the site repository serves a copy from `/dynject/` on its
+`main` branch. Title Badge 0.1.0 is the first entry; a new package version
+gets a new filename rather than replacing existing bytes. the published
+index, package, and human page returned HTTPS 200 without redirects. the
+served index and package matched the source byte for byte, including the
+package's indexed size and SHA-256. the installed Workbench 0.1.19 `dw repo
+inspect` read the live index successfully. no live repository subscription or
+tweak install was made during publication.
