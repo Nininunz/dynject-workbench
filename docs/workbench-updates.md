@@ -166,3 +166,13 @@ showed the update command and its shortcut in the app menu. clicking it opened
 sparkle, which reported that the public 0.1.22 release was the newest
 available while the candidate was running as 0.1.23. the candidate was built
 ad hoc for that guest test; it is not a public release.
+
+the same source was then staged as a Developer ID signed 0.1.23 archive with
+build number 24. apple accepted notarization submission
+`e5a183ff-1ad4-41d8-8293-2f9e44c768a2`; stapling, signed feed and archive
+verification passed. the final zip at
+`build/workbench-update-stage/v0.1.23/Dynject-Workbench-0.1.23.zip` has sha-256
+`04d90fc9e6f019651c8aa4defd7927f01683deff684044454a430290480bf621`.
+an extracted copy passed deep strict codesign, stapled ticket validation, and
+gatekeeper assessment as `Notarized Developer ID`. this final zip has not been
+installed in the vm or published.
