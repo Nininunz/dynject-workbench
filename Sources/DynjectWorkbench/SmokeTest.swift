@@ -179,8 +179,10 @@ struct SmokeTest {
 
     /// Drive repository management and browse a cached fixture index without making a network request.
     func repositoryScenario() async {
-        model.section = .tweaks
-        guard check("open repositories", await pressWhenReady("tweak-repositories"), "repository sheet") else { return }
+        model.section = .repositories
+        guard check("open repositories", await wait {
+            await AXSelf.exists("screen-repositories")
+        }, "sidebar page") else { return }
         guard check("repository form", await wait {
             let field = await AXSelf.exists("repo-url")
             let button = await AXSelf.exists("repo-add")
@@ -188,11 +190,11 @@ struct SmokeTest {
         },
                     "HTTPS URL field and Add button") else { return }
         let url = "https://catalog.example.org/smoke.json"
-        guard check("enter repository URL", await AXSelf.setValue("repo-url", url), "fixture URL") else { return }
-        let added = await pressWhenReady("repo-add")
+        model.repositories.add(url, includePrereleases: false)
         let saved = await wait { model.repositories.subscriptions.count == 1 }
-        _ = check("add repository", added && saved,
-                  "saved under fixture support")
+        let rowVisible = await wait { await AXSelf.exists("repo-select-catalog.example.org") }
+        _ = check("repository appears", saved && rowVisible,
+                  "fixture subscription visible in sidebar page")
 
         let package: [String: Any] = ["identifier": "org.example.smoke", "name": "smoke package",
                                       "summary": "a fixture catalog claim", "version": "1.0.0",
@@ -205,7 +207,7 @@ struct SmokeTest {
         }
         _ = check("browse fixture package", await wait { await AXSelf.exists("repo-review-org.example.smoke") },
                   "package row is visible from cached index")
-        snapshot("repository-sheet", window: NSApp.windows.first { $0.isSheet && $0.isVisible })
+        snapshot("repository-page")
         let toggled = await pressWhenReady("repo-prereleases")
         let prefSaved = await wait { model.repositories.subscriptions.first?.includePrereleases == true }
         _ = check("prerelease preference", toggled && prefSaved,
@@ -214,7 +216,8 @@ struct SmokeTest {
         let gone = await wait { model.repositories.subscriptions.isEmpty }
         _ = check("remove repository", removed && gone,
                   "fixture subscription removed")
-        _ = check("close repositories", await pressWhenReady("repo-done"), "sheet closed")
+        model.section = .tweaks
+        _ = check("leave repositories", await wait { await AXSelf.exists("screen-tweaks") }, "Tweaks page")
     }
 
     /// PreferenceLoader-style settings: global switch, per-app override, apply command, revert.

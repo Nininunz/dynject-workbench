@@ -1,16 +1,8 @@
 import DynjectCore
 import SwiftUI
 
-struct RepositoryReviewRequest {
-    let repositoryURL: URL
-    let identifier: String
-    let version: SemanticVersion
-}
-
-struct TweakRepositoriesSheet: View {
-    @Environment(\.dismiss) private var dismiss
+struct TweakRepositoriesView: View {
     var model: WorkbenchModel
-    var onReview: (RepositoryReviewRequest) -> Void
     @State private var selectedURL: URL?
     @State private var newURL = ""
     @State private var newPrereleases = false
@@ -37,7 +29,7 @@ struct TweakRepositoriesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Tweak Repositories").font(.title2.weight(.semibold))
+                Text("Repositories").font(.title2.weight(.semibold))
                 Spacer()
                 if repositories.isChecking {
                     ProgressView().controlSize(.small)
@@ -51,9 +43,6 @@ struct TweakRepositoriesSheet: View {
                 Button("Check Indexes") { repositories.check() }
                     .disabled(repositories.isChecking || repositories.subscriptions.isEmpty)
                     .accessibilityIdentifier("repo-check")
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("repo-done")
             }
             Text("Repositories are unverified catalogs. Checking downloads indexes only; choosing a package opens the normal install review.")
                 .font(.callout).foregroundStyle(.secondary)
@@ -83,7 +72,8 @@ struct TweakRepositoriesSheet: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(18)
-        .frame(width: 900, height: 650)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .axContainer("screen-repositories")
         .onAppear { repositories.reload(); selectAvailable() }
         .onChange(of: repositories.subscriptions.map(\.url)) { _, _ in selectAvailable() }
     }
@@ -209,8 +199,8 @@ struct TweakRepositoriesSheet: View {
             }
             Spacer()
             Button("Review…") {
-                onReview(RepositoryReviewRequest(repositoryURL: subscription.url,
-                                                 identifier: entry.identifier, version: entry.version))
+                Task { await model.beginRepositoryInstall(repositoryURL: subscription.url,
+                                                          identifier: entry.identifier, version: entry.version) }
             }
             .disabled(model.installBlocker != nil || model.isDownloadingRepositoryPackage || repositories.isChecking)
             .help(model.installBlocker ?? "Download, verify, and open the standard package install review")

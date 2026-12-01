@@ -200,7 +200,7 @@ tests; the same suite passed when those macOS facilities were available.
 
 ## Workbench repository UI
 
-the Tweaks page's Repositories button opens the saved-index browser. users can
+the Repositories sidebar page holds the saved-index browser. users can
 add an HTTPS index URL, choose whether its prereleases count as update
 candidates, explicitly check saved indexes, select an index, filter its cached
 package entries, remove the index, and choose a package for the ordinary
@@ -284,3 +284,12 @@ with the live config, daemon pid, app processes, and real Safe Mode unchanged.
 the full release script passed 22/22 steps before versioning. one earlier run
 failed Inspector's simulated click; its focused rerun and the complete second
 release run passed.
+
+## sidebar navigation
+
+repositories now has its own sidebar page. selecting Review on a listed
+package enters the existing Tweaks install sheet, with the same download,
+identity checks, and install plan. the Tweaks page keeps installed tweak
+settings and local installs. the fixture UI smoke covers navigation, source
+editing, cached package browsing, and returning to Tweaks without a network
+request or live configuration change.

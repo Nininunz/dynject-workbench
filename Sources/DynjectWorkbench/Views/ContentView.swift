@@ -22,6 +22,7 @@ struct ContentView: View {
                     switch model.section {
                     case .injection: InjectionView(model: model)
                     case .tweaks: TweaksView(model: model)
+                    case .repositories: TweakRepositoriesView(model: model)
                     case .safemode: SafeModeView(model: model)
                     case .bridge: BridgeView(model: model)
                     case .dylibs: DylibsView(model: model)

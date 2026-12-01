@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- Repositories has its own sidebar page for saved sources, index checks,
+  packages and update candidates. Review opens the existing tweak install flow.
+
 
 0.1.20 (2026-11-30)
 -------------------

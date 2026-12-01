@@ -3,13 +3,14 @@ import DynjectCore
 import Observation
 
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case injection, tweaks, safemode, bridge, dylibs, config, plists, daemon
+    case injection, tweaks, repositories, safemode, bridge, dylibs, config, plists, daemon
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .injection: return "Apps & Injection"
         case .tweaks: return "Tweaks"
+        case .repositories: return "Repositories"
         case .safemode: return "Safe Mode"
         case .bridge: return "Bridge"
         case .dylibs: return "Dylibs"
@@ -23,6 +24,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .injection: return "square.stack.3d.down.right"
         case .tweaks: return "puzzlepiece.extension"
+        case .repositories: return "square.stack.3d.up"
         case .safemode: return "cross.case"
         case .bridge: return "arrow.left.arrow.right.circle"
         case .dylibs: return "shippingbox"

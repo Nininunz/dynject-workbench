@@ -124,7 +124,7 @@ first steps
 5. write your own: `dw new MyTweak --app com.apple.TextEdit`. see TWEAKS.md.
 
 the [example tweak catalog](https://nininunz.github.io/dynject/) is a removable
-default in workbench -> tweaks -> repositories. older builds can add it with
+default in workbench -> repositories. older builds can add it with
 this index URL:
 
     https://nininunz.github.io/dynject/index.json
