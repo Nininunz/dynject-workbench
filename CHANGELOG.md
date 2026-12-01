@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.19 (2026-11-30)
+-------------------
+
 - the Tweaks page now has a Repositories browser for adding HTTPS catalogs,
   checking indexes, seeing update candidates, and opening a selected package
   in the normal install review. catalogs never install anything automatically.

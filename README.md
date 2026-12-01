@@ -40,7 +40,7 @@ requirements
 - dynject in `/opt/dynject` (`bin/dynjectd`, `etc/dynjectd.conf`, and
   `/Library/LaunchDaemons/com.dynject.dynjectd.plist` if you want it at boot).
   we don't bundle it. workbench edits its config and restarts its daemon when you
-  ask. version 0.1.18 can check for signed engine releases, review a local
+  ask. workbench can check for signed engine releases, review a local
   signed package, and install it after a separate administrator action. the
   fixed root helper needs a one-time, exact-hash trust bootstrap first. the
   first signed engine prerelease supports macOS build `26B131` only. see
