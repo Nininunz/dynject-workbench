@@ -214,21 +214,23 @@ final class EngineReleaseTests: XCTestCase {
         XCTAssertThrowsError(try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
             publicKey: key.publicKey.rawRepresentation, allowMigration: false,
             workbenchVersion: SemanticVersion("0.1.17")!, expectedManifestSHA256: String(repeating: "0", count: 64),
-            preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after manifest mismatch") }))
+            preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after manifest mismatch") },
+            currentBuild: "26B131"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.files["dynjectd"]!))
         let firstManifest = try Data(contentsOf: URL(fileURLWithPath: first + "/dynject-engine.json"))
         XCTAssertThrowsError(try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
             publicKey: key.publicKey.rawRepresentation, allowMigration: false,
             workbenchVersion: SemanticVersion("0.1.17")!, expectedManifestSHA256: sha256Hex(firstManifest),
             expectedInstallationFingerprint: String(repeating: "0", count: 64),
-            preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after current-state mismatch") }))
+            preflight: { _ in }, restartAndCheck: { _, _, _ in XCTFail("no restart after current-state mismatch") },
+            currentBuild: "26B131"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.files["dynjectd"]!))
         let fresh = try EngineInstallTransaction.apply(packageDirectory: first, paths: paths,
                                                        publicKey: key.publicKey.rawRepresentation,
                                                        allowMigration: false, workbenchVersion: SemanticVersion("0.1.17")!,
                                                        preflight: { folder in
             XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/dynjectd"))
-        }, restartAndCheck: { _, _, _ in })
+        }, restartAndCheck: { _, _, _ in }, currentBuild: "26B131")
         XCTAssertEqual(fresh.before, .missing)
         XCTAssertEqual(EngineRelease.inspectInstallation(publicKey: key.publicKey.rawRepresentation,
                                                          paths: paths.files, receiptDirectory: paths.receiptDirectory,
@@ -244,7 +246,7 @@ final class EngineReleaseTests: XCTestCase {
                                                                   preflight: { _ in }, restartAndCheck: { _, _, _ in
             restarts += 1
             if restarts == 1 { throw EngineRelease.Failure.refused("injected health failure") }
-        }))
+        }, currentBuild: "26B131"))
         XCTAssertEqual(restarts, 2)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.receiptDirectory + "/dynject-engine.json")), originalReceipt)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.config)), originalConfig)
@@ -260,7 +262,7 @@ final class EngineReleaseTests: XCTestCase {
                                                                   preflight: { _ in }, restartAndCheck: { _, _, _ in },
                                                                   interruptAfterWrite: { number in
             if number == 2 { throw EngineInstallTransaction.SimulatedInterruption() }
-        }))
+        }, currentBuild: "26B131"))
         XCTAssertNotEqual(try Data(contentsOf: URL(fileURLWithPath: paths.files["dynjectd"]!)), originalDaemon)
         var recoveryChecks = 0
         let recovered = try EngineInstallTransaction.recoverPending(paths: paths, publicKey: key.publicKey.rawRepresentation) {

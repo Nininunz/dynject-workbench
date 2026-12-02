@@ -9,7 +9,6 @@
 #import <AppKit/AppKit.h>
 #import <dlfcn.h>
 #import <notify.h>
-#import <objc/message.h>
 #import <objc/runtime.h>
 
 static NSString *const kTweakID = @"local.dynject.notchpadding.test";
@@ -31,7 +30,13 @@ static void SetSettings(NSDictionary *values) {
     notify_post([NSString stringWithFormat:@"dynject.tweak.%@.changed", kTweakID].UTF8String);
 }
 
-static NSRect Notch(NSScreen *s) { return ((NSRect (*)(id, SEL))objc_msgSend)(s, NSSelectorFromString(@"_notchFrame")); }
+// Let the compiler select objc_msgSend_stret for an NSRect return on x86_64.
+// Calling objc_msgSend directly works on arm64 but corrupts the return on Rosetta.
+@interface NSScreen (NotchTestHost)
+- (NSRect)_notchFrame;
+@end
+
+static NSRect Notch(NSScreen *s) { return [s _notchFrame]; }
 
 static NSString *ImageOf(SEL sel) {
     Method m = class_getInstanceMethod([NSScreen class], sel);

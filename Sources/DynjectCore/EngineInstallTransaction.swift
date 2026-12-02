@@ -225,6 +225,24 @@ public enum EngineInstallTransaction {
                              preflight: (String) throws -> Void,
                              restartAndCheck: (String, String?, Bool) throws -> Void,
                              interruptAfterWrite: ((Int) throws -> Void)? = nil) throws -> Result {
+        try apply(packageDirectory: packageDirectory, paths: paths, publicKey: publicKey,
+                  allowMigration: allowMigration, workbenchVersion: workbenchVersion,
+                  expectedManifestSHA256: expectedManifestSHA256,
+                  expectedInstallationFingerprint: expectedInstallationFingerprint,
+                  preflight: preflight, restartAndCheck: restartAndCheck,
+                  interruptAfterWrite: interruptAfterWrite, currentBuild: EngineRelease.currentBuild())
+    }
+
+    /// The transaction fixture is pinned to one signed build; CI may run on another build.
+    /// The public entry point always supplies the machine's actual build.
+    static func apply(packageDirectory: String, paths: Paths, publicKey: Data,
+                      allowMigration: Bool, workbenchVersion: SemanticVersion,
+                      expectedManifestSHA256: String? = nil,
+                      expectedInstallationFingerprint: String? = nil,
+                      preflight: (String) throws -> Void,
+                      restartAndCheck: (String, String?, Bool) throws -> Void,
+                      interruptAfterWrite: ((Int) throws -> Void)? = nil,
+                      currentBuild: String) throws -> Result {
         let fm = FileManager.default
         let owner = getuid(), group = getgid()
         try safeDirectory(paths.stagingDirectory, owner: owner)
@@ -255,7 +273,7 @@ public enum EngineInstallTransaction {
             throw fail("installed engine changed after review")
         }
         _ = try EngineRelease.plan(package, installation: installed,
-                                   currentBuild: EngineRelease.currentBuild(), workbenchVersion: workbenchVersion)
+                                   currentBuild: currentBuild, workbenchVersion: workbenchVersion)
         if installed.state == .modified || installed.state == .unmanaged {
             guard allowMigration else { throw fail("migration review is required for \(installed.state.rawValue) engine") }
         }
