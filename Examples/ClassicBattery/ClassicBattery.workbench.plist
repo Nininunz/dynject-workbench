@@ -6,7 +6,7 @@
 	<key>identifier</key><string>local.dynject.classicbattery</string>
 	<key>name</key><string>Classic Battery</string>
 	<key>summary</key><string>The menu bar battery as in older macOS: the percentage beside a thin-outline battery.</string>
-	<key>version</key><string>0.1.0</string>
+	<key>version</key><string>0.2.0</string>
 	<key>dylib</key><string>/opt/dynject/lib/tweaks/libClassicBattery.dylib</string>
 	<key>minimumSystemVersion</key><string>27.0</string>
 	<key>testedSystemVersions</key><string>27.2</string>

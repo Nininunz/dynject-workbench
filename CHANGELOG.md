@@ -9,6 +9,8 @@ unreleased
 
 - allow Apple-menu `url:` actions only for http, https, mailto and Workbench
   links. MenuLoader 1.1.1 also rejects unsafe links in hand-edited published lists.
+- correct bundled tweak versions for changes already made: Inspector 0.2.0,
+  ClassicBattery 0.2.0 and SettingsLoader 0.1.1.
 
 
 0.1.26 (2026-12-01)
