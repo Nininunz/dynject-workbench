@@ -95,7 +95,7 @@ Policy for packages, which installs from your own folders don't need:
 - **A signer change on update is refused** unless you pass `--allow-signer-change`. Today it's only a warning. An
   ad-hoc package can't be matched to an earlier build at all, so the review says so ("can't tell who built it")
   every time.
-- A `url:` action that opens `dynject-workbench://` or another app's URL scheme is listed as a warning.
+- A `url:dynject-workbench://` action is listed as a warning because it asks Workbench to act on the link. Other app schemes are rejected by the menu parser.
 
 ## Where it came from
 

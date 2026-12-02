@@ -3,7 +3,6 @@ todo
 
 - packages: dylib + manifest + version in one file, .deb-like, with install/upgrade/remove.
 - signed and notarized builds.
-- restrict `url:` menu actions to a scheme allowlist.
 - a `toggle:` menu action handled by the safe mode agent, so a menu item can flip a setting
   from sandboxed apps.
 - a dynject menu bar extra (status, panic switch, respring).

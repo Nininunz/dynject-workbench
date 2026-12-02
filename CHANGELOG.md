@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- allow Apple-menu `url:` actions only for http, https, mailto and Workbench
+  links. MenuLoader 1.1.1 also rejects unsafe links in hand-edited published lists.
+
 
 0.1.26 (2026-12-01)
 -------------------

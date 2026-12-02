@@ -332,7 +332,7 @@ your items in a section of the shared "Tweaks" entry.
 actions:
 
     notify:<name>     notify_post(name). works from sandboxed apps.
-    url:<url>         NSWorkspace openURL. any scheme.
+    url:<url>         NSWorkspace openURL. http, https, mailto or dynject-workbench only.
     shortcut:<name>   runs a shortcuts.app shortcut.
     app:<bundleID>    launches or activates that app.
 
@@ -516,7 +516,7 @@ behaviour
 menus
 - `appleMenuPlacement: shared` unless you have several items worth their own entry.
 - shortcuts only when they earn it, always with ⌘, and not one an app already uses.
-- `url:` actions: http(s) or your own scheme. never `file://`.
+- `url:` actions: http, https, mailto or dynject-workbench. use `shortcut:` for Shortcuts.
 
 
 gotchas

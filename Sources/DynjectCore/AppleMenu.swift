@@ -17,6 +17,8 @@ public struct AppleMenuItem: Identifiable, Sendable, Equatable {
         case app(String)
 
         public static let schemes = ["notify", "url", "shortcut", "app"]
+        /// Keep in sync with MenuLoader's runtime check for hand-edited published lists.
+        public static let allowedURLSchemes: Set<String> = ["http", "https", "mailto", "dynject-workbench"]
 
         /// The published form, `<scheme>:<value>`.
         public var rawValue: String {
@@ -340,6 +342,10 @@ enum AppleMenuParser {
                   s.range(of: "^[A-Za-z][A-Za-z0-9+.-]*$", options: .regularExpression) != nil,
                   !["http", "https"].contains(s.lowercased()) || !(url.host ?? "").isEmpty else {
                 error("\(label): \"\(value)\" is not an absolute URL; skipped.")
+                return nil
+            }
+            guard AppleMenuItem.Action.allowedURLSchemes.contains(s.lowercased()) else {
+                error("\(label): URL scheme \"\(s)\" is not allowed (http, https, mailto, dynject-workbench); skipped.")
                 return nil
             }
             return .url(value)

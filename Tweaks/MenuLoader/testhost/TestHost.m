@@ -152,6 +152,8 @@ static NSArray<Step> *steps(void) {
     NSDictionary *g1 = item(G, @"Gamma Tweak", @{@"id": @"g", @"title": @"Gamma Item", @"action": @"notify:x.y", @"symbol": @"star"});
     NSDictionary *bad1 = item(G, @"Gamma Tweak", @{@"id": @"bad1", @"title": @"Bad Scheme", @"action": @"ftp:x"});
     NSDictionary *bad2 = item(G, @"Gamma Tweak", @{@"id": @"bad2", @"action": @"notify:x"});
+    NSDictionary *bad3 = item(G, @"Gamma Tweak", @{@"id": @"bad3", @"title": @"File Link", @"action": @"url:file:///tmp/example"});
+    NSDictionary *bad4 = item(G, @"Gamma Tweak", @{@"id": @"bad4", @"title": @"Shortcut Link", @"action": @"url:shortcuts://run-shortcut?name=Example"});
     // Contributors with their own entry: Workbench's built-in "Dynject" group, a tweak without a symbol, and one whose
     // items are all for another app.
     NSString *D = @"local.dynject.workbench", *Z = @"local.test.zeta", *E = @"local.test.elsewhere";
@@ -282,7 +284,7 @@ static NSArray<Step> *steps(void) {
             check(find(appleMenu(), @"Alpha Notify").state == NSControlStateValueOff, @"Alpha Notify unchecked by a per-app override");
             check(bs == betaShortcut, @"checkmarks updated in place (no rebuild)");
             printf("Phase 5: list change → shared style \"section\", invalid items skipped, Dynject ▸ still first\n");
-            publish(@"list-b", @{@"formatVersion": @1, @"placement": @"section", @"items": @[a1, g1, bad1, bad2, b3, d1], @"contributors": @[cD]});
+            publish(@"list-b", @{@"formatVersion": @1, @"placement": @"section", @"items": @[a1, g1, bad1, bad2, bad3, bad4, b3, d1], @"contributors": @[cD]});
             return 0.6;
         },
         ^double{
@@ -292,7 +294,8 @@ static NSArray<Step> *steps(void) {
             check([[ours(m) valueForKey:@"title"] isEqual:(@[@"Dynject", @"", @"Alpha Notify", @"", @"Gamma Item", @""])] && !ours(m)[2].hasSubmenu,
                   [NSString stringWithFormat:@"Dynject ▸, then each shared tweak as its own section of the Apple menu (%@)",
                    [[ours(m) valueForKey:@"title"] componentsJoinedByString:@" | "]]);
-            check(find(m, @"Bad Scheme") == nil && find(m, @"Beta App") == nil, @"invalid and removed items are gone");
+            check(find(m, @"Bad Scheme") == nil && find(m, @"File Link") == nil && find(m, @"Shortcut Link") == nil
+                  && find(m, @"Beta App") == nil, @"invalid, unsafe and removed items are gone");
             check(appleItemCount(m) == appleCount, @"AppKit's items unchanged");
             printf("Phase 6: MenuLoader's own settings override placement and title\n");
             settings(ML, mlSettings(@{@"diagnostics": @YES, @"placement": @"submenu", @"submenuTitle": @"Override"}, nil));

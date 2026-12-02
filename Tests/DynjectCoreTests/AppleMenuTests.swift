@@ -160,6 +160,25 @@ final class AppleMenuManifestTests: XCTestCase {
         XCTAssertEqual(issues.count, 17)
     }
 
+    func testURLActionsUseOnlyThePublishedSchemeAllowlist() {
+        let (manifest, issues) = menuManifest([
+            item("web", "url:https://example.com/page"),
+            item("plain", "url:http://example.com/page"),
+            item("mail", "url:mailto:someone@example.com"),
+            item("workbench", "url:dynject-workbench://respring"),
+            item("file", "url:file:///tmp/example"),
+            item("script", "url:javascript:alert(1)"),
+            item("ftp", "url:ftp://example.com/file"),
+            item("custom", "url:spotify:track:123"),
+            item("shortcuts", "url:shortcuts://run-shortcut?name=Example"),
+        ])
+        XCTAssertEqual(manifest?.appleMenu.map(\.id), ["web", "plain", "mail", "workbench"])
+        XCTAssertEqual(issues.count, 5)
+        for scheme in ["file", "javascript", "ftp", "spotify", "shortcuts"] {
+            XCTAssertTrue(issues.contains { $0.message.contains("URL scheme \"\(scheme)\" is not allowed") }, scheme)
+        }
+    }
+
     func testBadOptionalFieldsAreIgnoredButItemKept() {
         let (m, issues) = menuManifest([
             item("textCheck", "notify:a", ["checkedBy": "t"]),

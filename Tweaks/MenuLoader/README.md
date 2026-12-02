@@ -55,7 +55,7 @@ own entry below App Store…, for tweaks whose items are their main interface.
 | Action | What MenuLoader does (on the main thread, in the app the menu belongs to) |
 | --- | --- |
 | `notify:<name>` | `notify_post(name)`: a Darwin notification your tweak (or a helper) observes. Works from sandboxed apps. |
-| `url:<absolute URL>` | `NSWorkspace openURL:` |
+| `url:<absolute URL>` | `NSWorkspace openURL:` for http, https, mailto or dynject-workbench links. Other schemes are skipped, even in a hand-edited published list. |
 | `shortcut:<name>` | Opens `shortcuts://run-shortcut?name=<name>` (percent-encoded like Workbench: query characters minus `&=+?#/`). |
 | `app:<bundle ID>` | Finds the app with `URLForApplicationWithBundleIdentifier:` and opens/activates it with `openApplicationAtURL:`. |
 

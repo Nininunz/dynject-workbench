@@ -149,10 +149,20 @@ static NSString *MLString(NSDictionary *d, NSString *key) {
     return [v isKindOfClass:[NSString class]] && [v length] ? v : nil;
 }
 
+// Match Workbench's AppleMenuItem.Action.allowedURLSchemes. The published list is a global preference and can be
+// edited without Workbench, so MenuLoader must reject unsafe links itself.
+static BOOL MLAllowedURL(NSURL *url) {
+    NSString *scheme = url.scheme.lowercaseString;
+    if (![@[@"http", @"https", @"mailto", @"dynject-workbench"] containsObject:scheme]) return NO;
+    if (([scheme isEqual:@"http"] || [scheme isEqual:@"https"]) && !url.host.length) return NO;
+    return YES;
+}
+
 static BOOL MLValidAction(NSString *action) {
     NSRange colon = [action rangeOfString:@":"];
     if (colon.location == NSNotFound || colon.location + 1 >= action.length) return NO;
     NSString *scheme = [action substringToIndex:colon.location];
+    if ([scheme isEqual:@"url"]) return MLAllowedURL([NSURL URLWithString:[action substringFromIndex:colon.location + 1]]);
     return [@[@"notify", @"url", @"shortcut", @"app"] containsObject:scheme];
 }
 
@@ -229,7 +239,7 @@ static DMLR_Entry *MLParseItem(id raw, NSString **why, BOOL *filtered) {
     e.action = MLString(d, @"action");
     e.tweakID = MLString(d, @"tweakID");
     if (!e.itemID || !e.title || !e.action || !e.tweakID) { *why = @"id, title, action and tweakID are required"; return nil; }
-    if (!MLValidAction(e.action)) { *why = [NSString stringWithFormat:@"unknown action \"%@\"", e.action]; return nil; }
+    if (!MLValidAction(e.action)) { *why = [NSString stringWithFormat:@"invalid or disallowed action \"%@\"", e.action]; return nil; }
     e.tweakName = MLString(d, @"tweakName") ?: e.tweakID;
     e.symbol = MLString(d, @"symbol");
     e.checkedBy = MLString(d, @"checkedBy");
@@ -585,7 +595,7 @@ static void MLPerform(DMLR_Entry *e) {
 #endif
     } else if ([scheme isEqual:@"url"]) {
         NSURL *url = [NSURL URLWithString:value];
-        if (!url.scheme.length) { MLInfo("not an absolute URL: %{public}@", value); return; }
+        if (!MLAllowedURL(url)) { MLInfo("URL scheme not allowed: %{public}@", value); return; }
         MLOpenURL(url, e);
     } else if ([scheme isEqual:@"shortcut"]) {
         NSString *query = MLShortcutQuery(value);

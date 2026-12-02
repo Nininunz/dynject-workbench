@@ -167,7 +167,7 @@ Actions:
 | Action | Effect |
 | --- | --- |
 | `notify:<name>` | Posts the Darwin notification `<name>` (allowed from sandboxed apps). Observe it in your tweak or a helper. |
-| `url:<absolute URL>` | Opens the URL with NSWorkspace. Any scheme, e.g. `url:dynject-workbench://respring` (the **Dynject ▸ Respring…** item) or `url:dynject-workbench://safemode`. |
+| `url:<absolute URL>` | Opens the URL with NSWorkspace. Only `http`, `https`, `mailto` and `dynject-workbench` schemes are accepted. Workbench links include `url:dynject-workbench://respring` (the **Dynject ▸ Respring…** item) and `url:dynject-workbench://safemode`. Other schemes, including `file` and `shortcuts`, are skipped; use `shortcut:` to run a Shortcut. |
 | `shortcut:<Shortcut name>` | Opens `shortcuts://run-shortcut?name=<percent-encoded name>`. |
 | `app:<bundle ID>` | Launches or activates that app. |
 

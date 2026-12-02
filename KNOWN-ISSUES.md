@@ -108,8 +108,6 @@ respring
 - the app hosting the caller is reopened by a detached shell that gives up after the timeout.
 
 menus
-- `url:` menu actions accept any scheme, `file://` included. a manifest can make a menu item
-  open anything. don't install manifests you don't trust.
 - an app's own shortcuts win over apple-menu shortcuts.
 
 workbench
