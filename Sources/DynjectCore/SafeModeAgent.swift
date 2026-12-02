@@ -187,6 +187,21 @@ public class UserLaunchAgent {
         return .refreshed
     }
 
+    /// A second Workbench launch can finish a refresh while this launch is checking the agent.
+    /// Confirm the final state before reporting a skipped refresh to the user.
+    public func runsCurrentBinary(sourceBinary: String) -> Bool {
+        let fm = FileManager.default
+        guard let data = fm.contents(atPath: plistURL.path),
+              let parsed = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              NSDictionary(dictionary: parsed).isEqual(to: plist()),
+              let kind = (try? fm.attributesOfItem(atPath: binaryURL.path))?[.type] as? FileAttributeType,
+              kind == .typeRegular,
+              let installed = fm.contents(atPath: binaryURL.path),
+              let bundled = fm.contents(atPath: sourceBinary),
+              installed == bundled else { return false }
+        return status().running
+    }
+
     /// Unloads the job and removes the plist and the copied binary.
     public func uninstall() throws {
         _ = runner.run(["bootout", serviceTarget])

@@ -1055,11 +1055,14 @@ final class SafeModeAgentTests: XCTestCase {
         let callsBeforeNoop = runner.calls.count
         XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .unchanged)
         XCTAssertEqual(runner.calls.count, callsBeforeNoop)
+        XCTAssertTrue(agent.runsCurrentBinary(sourceBinary: src.path))
 
         try updated.write(to: src)
+        XCTAssertFalse(agent.runsCurrentBinary(sourceBinary: src.path))
         XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .refreshed)
         XCTAssertEqual(runner.calls.suffix(2).map(\.first), ["print", "kickstart"])
         XCTAssertEqual(runner.calls.last, ["kickstart", "-k", "gui/501/local.dynject.safemode"])
+        XCTAssertTrue(agent.runsCurrentBinary(sourceBinary: src.path))
         XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
         XCTAssertEqual(try Data(contentsOf: agent.plistURL), plistBefore)
 
@@ -1067,12 +1070,14 @@ final class SafeModeAgentTests: XCTestCase {
         try old.write(to: src)
         let callsBeforeCustom = runner.calls.count
         XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .skipped)
+        XCTAssertFalse(agent.runsCurrentBinary(sourceBinary: src.path))
         XCTAssertEqual(runner.calls.count, callsBeforeCustom)
         XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
 
         try plistBefore.write(to: agent.plistURL)
         runner.respond = { args in args.first == "print" ? (113, "not loaded") : (0, "") }
         XCTAssertEqual(try agent.refreshInstalledBinary(sourceBinary: src.path), .skipped)
+        XCTAssertFalse(agent.runsCurrentBinary(sourceBinary: src.path))
         XCTAssertEqual(try Data(contentsOf: agent.binaryURL), updated)
 
         runner.respond = { args in

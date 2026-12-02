@@ -264,16 +264,20 @@ final class WorkbenchModel {
         let watcher = safeMode.agent, broker = bridge.agent, source = env.dwBinaryPath
         agentRefreshTask = Task.detached(priority: .utility) { [weak self] in
             var refreshed: [String] = [], problems: [String] = []
+            var skipped: [(String, UserLaunchAgent)] = []
             for (name, agent) in [("Safe Mode", watcher), ("Bridge", broker)] {
                 do {
                     switch try agent.refreshInstalledBinary(sourceBinary: source) {
                     case .refreshed: refreshed.append(name)
-                    case .skipped: problems.append("\(name) was left unchanged; reinstall it from its page if needed")
+                    case .skipped: skipped.append((name, agent))
                     case .notInstalled, .unchanged: break
                     }
                 } catch {
                     problems.append("\(name): \(error.localizedDescription)")
                 }
+            }
+            for (name, agent) in skipped where !agent.runsCurrentBinary(sourceBinary: source) {
+                problems.append("\(name) was left unchanged; reinstall it from its page if needed")
             }
             await self?.finishAgentRefresh(refreshed: refreshed, problems: problems)
         }

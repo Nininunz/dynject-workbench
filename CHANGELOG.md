@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- recheck a skipped agent refresh before warning: another Workbench launch may
+  have finished updating and restarting that agent in the meantime.
+
 
 0.1.25 (2026-12-01)
 -------------------
