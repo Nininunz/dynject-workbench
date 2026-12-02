@@ -22,12 +22,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tweak-version check compares with the last release tag
 
       - name: toolchain
         run: |
           sw_vers
           xcodebuild -version
           swift --version
+
+      - name: bundled tweak versions
+        run: python3 scripts/check-bundled-tweak-versions.py
 
       - name: test-all
         run: scripts/test-all.sh

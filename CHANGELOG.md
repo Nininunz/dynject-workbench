@@ -11,6 +11,7 @@ unreleased
   links. MenuLoader 1.1.1 also rejects unsafe links in hand-edited published lists.
 - correct bundled tweak versions for changes already made: Inspector 0.2.0,
   ClassicBattery 0.2.0 and SettingsLoader 0.1.1.
+- check bundled tweak version bumps against the last release tag in CI.
 
 
 0.1.26 (2026-12-01)

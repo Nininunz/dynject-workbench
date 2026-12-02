@@ -302,6 +302,8 @@ process
   (`WorkbenchInfo.sdkVersion`, `DH_SDK_VERSION`, `sdkFingerprint`) only when TweakSDK/
   changes, to the workbench version it ships in; doctor tells tweaks built with an older one
   to rebuild.
+  A bundled tweak's manifest version must increase whenever its shipped files change after
+  the last Workbench release tag. `scripts/check-bundled-tweak-versions.py` enforces this in CI.
   tag releases `vX.Y.Z` on `main`.
 - CHANGELOG.md: a few lines per version, newest first, written for testers, not for
   the commit log. add to the `unreleased` section as you go.
