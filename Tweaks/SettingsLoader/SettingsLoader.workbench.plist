@@ -6,7 +6,7 @@
 	<key>identifier</key><string>local.dynject.settingsloader</string>
 	<key>name</key><string>SettingsLoader</string>
 	<key>summary</key><string>Shows the settings of installed tweaks as native pages in System Settings, under Tweaks in the sidebar, with System Settings' own back and forward. Pure infrastructure: it has no settings of its own.</string>
-	<key>version</key><string>0.1.1</string>
+	<key>version</key><string>0.1.2</string>
 	<key>minimumSystemVersion</key><string>27.0</string>
 	<key>testedSystemVersions</key><string>27.2</string>
 	<key>author</key><string>Dynject Workbench</string>

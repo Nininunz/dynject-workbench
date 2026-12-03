@@ -213,7 +213,7 @@ final class Navigation: ObservableObject {
     /// Back/forward: show the entry and confirm it, as Apple's pages do. The history waits for that confirmation;
     /// without it, it takes the next push for the confirmation and drops that push.
     func show(_ ids: [String]) {
-        path = ids
+        path = ids.filter { id in Store.shared.manifests.contains(where: { $0.id == id }) }
         report()
     }
 
@@ -222,7 +222,9 @@ final class Navigation: ObservableObject {
         coordinator.perform(NSSelectorFromString("didBeginHosting"))
         // Back/forward from another pane re-hosts our page: show the entry it goes to. Selecting the sidebar entry
         // (or a URL) shows the root, as with Apple's pages.
-        path = History.restoringPath() ?? []
+        path = (History.restoringPath() ?? []).filter { id in
+            Store.shared.manifests.contains(where: { $0.id == id })
+        }
         report()
     }
 
@@ -315,9 +317,26 @@ final class Store: ObservableObject {
     private(set) var settings: [String: TweakSettings] = [:]
     private var pendingSaves: [String: DispatchWorkItem] = [:]
     private var scannedApps = false
+    private var manifestFiles: [String: Data] = [:]
+    private var refreshTimer: Timer?
+
+    private func installedManifestFiles() -> [String: Data] {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Dynject Workbench", isDirectory: true)
+        var files: [String: Data] = [:]
+        for directory in TweakManifestLoader.defaultDirectories(supportDirectory: support) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+            for name in names where name.hasSuffix(TweakManifest.fileSuffix) {
+                let path = (directory as NSString).appendingPathComponent(name)
+                if let data = FileManager.default.contents(atPath: path) { files[path] = data }
+            }
+        }
+        return files
+    }
 
     /// Installed tweaks that have settings, from the manifests Workbench reads.
     func reload() {
+        let filesAtStart = installedManifestFiles()
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Dynject Workbench", isDirectory: true)
         let loaded = TweakManifestLoader.load(directories: TweakManifestLoader.defaultDirectories(supportDirectory: support))
@@ -325,6 +344,12 @@ final class Store: ObservableObject {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let backend = CFPreferencesTweakBackend()
         settings = Dictionary(uniqueKeysWithValues: manifests.map { ($0.id, TweakSettings(manifest: $0, backend: backend)) })
+        manifestFiles = filesAtStart
+        if let selected = Navigation.shared.path.last,
+           !manifests.contains(where: { $0.id == selected }) {
+            Navigation.shared.path = []
+            Navigation.shared.report()
+        }
         if !scannedApps {
             scannedApps = true
             DispatchQueue.global(qos: .utility).async {
@@ -332,6 +357,26 @@ final class Store: ObservableObject {
                 DispatchQueue.main.async { self.apps = found }
             }
         }
+    }
+
+    func refreshIfChanged() {
+        guard installedManifestFiles() != manifestFiles else { return }
+        // Let a slider's short pending save finish before replacing its settings object.
+        guard pendingSaves.isEmpty else { return }
+        reload()
+    }
+
+    func beginWatching() {
+        refreshIfChanged()
+        guard refreshTimer == nil else { return }
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.refreshIfChanged()
+        }
+    }
+
+    func endWatching() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
     }
 
     func title(of id: String) -> String { manifests.first { $0.id == id }?.name ?? id }
@@ -343,6 +388,7 @@ final class Store: ObservableObject {
             guard let s = self?.settings[id] else { return }
             do { try s.persist() } catch { log.error("saving \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)") }
             if let command = s.manifest.applyCommand { DispatchQueue.global().async { _ = ApplyCommandRunner.run(command) } }
+            self?.pendingSaves[id] = nil
         }
         pendingSaves[id] = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
@@ -498,10 +544,12 @@ public func slMakePageController() -> NSViewController {
 /// The host was just set to our page: selected in the sidebar, opened by URL, or reached by back/forward.
 @_cdecl("SLPageAttached")
 public func slPageAttached() {
+    Store.shared.beginWatching()
     Navigation.shared.beginHosting()
 }
 
 @_cdecl("SLPageDetached")
 public func slPageDetached() {
+    Store.shared.endWatching()
     Navigation.shared.endHosting()
 }
