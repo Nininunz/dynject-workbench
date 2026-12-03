@@ -5,6 +5,9 @@ a native page in System Settings, under **Tweaks** at the bottom of the sidebar.
 manifests as Workbench's tweak pages, with the same controls, and they save the same way. System Settings' own header
 works on them: the title, and back and forward through its history, the way they work on Apple's panes. No tweak
 writes settings UI. SettingsLoader is pure infrastructure: it has no settings of its own.
+The Tweaks page watches installed manifest folders while open and checks them when revisited, so
+installing, upgrading, or uninstalling a tweak updates the list without
+restarting System Settings.
 
 ```
  Sidebar          Tweaks                             ‹ ›  MenuLoader
