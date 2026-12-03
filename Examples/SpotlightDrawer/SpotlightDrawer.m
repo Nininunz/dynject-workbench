@@ -18,8 +18,11 @@ _Static_assert(sizeof(SDGridBehavior) == 0xe1, "grid behavior ABI changed");
 
 static DHFunctionHook *sGridBrowse;
 static DHHook *sAppSectionBuilder;
+static DHHook *sPredictionRequest;
 static atomic_bool sLogged;
 static atomic_bool sColumnLogged;
+static atomic_bool sPredictionLogged;
+static atomic_bool sSuggestionsLogged;
 static NSString *const sTweakID = @"local.dynject.spotlightdrawer";
 
 static NSInteger SDColumns(void) {
@@ -57,6 +60,10 @@ static SDGridBehavior SDGridBrowse(void) {
 
 static id SDBuildAppSection(id self, SEL command, id title, id identifier, int style,
                             NSUInteger columns, id appIdentities) {
+    if ([identifier isKindOfClass:[NSString class]] &&
+        [identifier hasPrefix:@"com.apple.spotlight.zkw.apps.Suggestions"] &&
+        !atomic_exchange(&sSuggestionsLogged, true))
+        DHLog(@"Spotlight recommendations builder received %lu app identities", (unsigned long)[appIdentities count]);
     if (DTPrefBool(sTweakID, @"enabled", YES) && columns == 7) {
         NSInteger target = SDColumns();
         if (!atomic_exchange(&sColumnLogged, true))
@@ -66,6 +73,18 @@ static id SDBuildAppSection(id self, SEL command, id title, id identifier, int s
     }
     return DH_CALL_ORIG(sAppSectionBuilder, id (*)(id, SEL, id, id, int, NSUInteger, id),
                         self, command, title, identifier, style, columns, appIdentities);
+}
+
+static void SDPredictedApps(id self, SEL command, NSUInteger maximum, BOOL defaults, id reply) {
+    if (DTPrefBool(sTweakID, @"enabled", YES) && maximum == 7 && !defaults) {
+        NSUInteger target = (NSUInteger)SDColumns();
+        if (!atomic_exchange(&sPredictionLogged, true))
+            DHLog(@"AppDirectory prediction request maximum %lu -> %lu, default categories %d",
+                  (unsigned long)maximum, (unsigned long)target, defaults);
+        maximum = target;
+    }
+    DH_CALL_ORIG(sPredictionRequest, void (*)(id, SEL, NSUInteger, BOOL, id),
+                 self, command, maximum, defaults, reply);
 }
 
 DH_CTOR("local.dynject.spotlightdrawer", "com.apple.Spotlight") {
@@ -85,4 +104,9 @@ DH_CTOR("local.dynject.spotlightdrawer", "com.apple.Spotlight") {
         @selector(appSectionWithTitle:identifier:style:numberOfColumns:appIdentities:),
         (IMP)SDBuildAppSection, NULL);
     DHLog(@"Spotlight app section builder hook installed: %d", sAppSectionBuilder != NULL);
+    Class directory = DHClass("ATXAppDirectoryClient");
+    if (directory) sPredictionRequest = DHHookMessage(directory,
+        @selector(predictedAppsAndRecentAppsWithMaxNumberOfPredictedApps:shouldUseDefaultCategories:reply:),
+        (IMP)SDPredictedApps, NULL);
+    DHLog(@"Spotlight prediction request hook installed: %d", sPredictionRequest != NULL);
 }
