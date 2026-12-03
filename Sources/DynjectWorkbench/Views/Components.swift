@@ -65,6 +65,9 @@ struct BannerView: View {
                 if let d = banner.detail {
                     Text(d).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
+                if let title = banner.actionTitle, let action = banner.action {
+                    Button(title, action: action).controlSize(.small).padding(.top, 3)
+                }
             }
             Spacer()
             Button(action: dismiss) { Image(systemName: "xmark") }.buttonStyle(.borderless)

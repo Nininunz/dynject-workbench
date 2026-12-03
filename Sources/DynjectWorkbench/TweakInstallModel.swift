@@ -168,6 +168,43 @@ extension WorkbenchModel {
         replanInstall()
     }
 
+    /// The banner's button after an install: relaunches just the apps the tweak is enabled for (macOS's own agents
+    /// such as Siri AI included, which the Respring sheet doesn't list), so the new build takes effect.
+    func relaunchAfterInstall(bundleIDs: [String], names: String, tweak: String) {
+        if env.isolatesRespring {
+            banner = Banner(kind: .info, title: "Relaunch simulated", detail: "Fixture mode: \(names) would be relaunched.")
+            return
+        }
+        banner = Banner(kind: .info, title: "Relaunching \(names)…", detail: "Each app is quit, started again and checked for \(tweak).")
+        let inputs = respringInputs()
+        Task.detached(priority: .userInitiated) {
+            let options = RespringOptions(only: Set(bundleIDs))
+            let planner = RespringPlanner.live(
+                configText: inputs.configText, configPath: inputs.configPath,
+                logText: DynjectLogParser.readTail(path: inputs.logPath), manifests: inputs.manifests,
+                dylibDirectory: inputs.dylibDirectory,
+                safeModeState: SafeModeStateStore(directory: inputs.safeModeStateDirectory).load(), daemon: inputs.daemon,
+                runningApps: WorkspaceRunningApps(includeSystemAgents: options.listsSystemAgents))
+            let selection = planner.plan().selection(options)
+            let engine = Respringer(controller: WorkspaceAppController(), settings: .init(tweakDylibs: planner.tweakDylibs))
+            let results = engine.run(selection.apps)
+            var lines = results.map { "\($0.candidate.app.name): \($0.summary(labels: planner.tweakLabels))" }
+            lines += selection.skipped.map { "\($0.candidate.app.name): not relaunched (\($0.why))" }
+            if !selection.notRunning.isEmpty {
+                lines.append("Not running, so nothing to relaunch (it loads at the next launch): \(selection.notRunning.joined(separator: ", "))")
+            }
+            let failed = results.contains { !$0.succeeded } || !selection.skipped.isEmpty
+            let text = lines.joined(separator: "\n")
+            await MainActor.run {
+                self.banner = Banner(kind: failed ? .warning : .success,
+                                     title: failed ? "Some apps weren't relaunched" : "\(tweak) is active",
+                                     detail: text)
+                self.refreshRuntime()
+                self.respring.scheduleRefresh()
+            }
+        }
+    }
+
     func confirmInstall() {
         guard let plan = installReview?.plan, !plan.isRefused, !isInstallingTweak else { return }
         if let blocker = installBlocker { installReview?.error = blocker; return }
@@ -186,10 +223,22 @@ extension WorkbenchModel {
                     if let restart = r.outcome?.restart {
                         detail += restart.simulated ? "\nRestart simulated (fixture mode)." : "\ndynjectd now: \(restart.after.map(String.init).joined(separator: " "))"
                     }
-                    detail += "\nApps load tweaks only at launch: relaunch " + (apps.isEmpty ? "the apps you enable it for" : apps.joined(separator: ", "))
-                        + " (Respring…)."
+                    let ids = (plan.enabledFor + plan.alreadyEnabledFor).map(\.bundleID)
+                    let changed = plan.dylibAction != .unchanged || !plan.enabledFor.isEmpty
                     if !r.problems.isEmpty { detail += "\n" + r.problems.joined(separator: "\n") }
-                    self.banner = Banner(kind: r.problems.isEmpty ? .success : .warning, title: "Installed \(plan.manifest.name)", detail: detail)
+                    if apps.isEmpty {
+                        detail += "\nNot active yet: apps load tweaks only at launch. Enable it for an app, then relaunch that app."
+                        self.banner = Banner(kind: .warning, title: "Installed \(plan.manifest.name)", detail: detail)
+                    } else if changed {
+                        let names = apps.joined(separator: ", ")
+                        detail += "\nNot active yet: apps load tweaks only at launch, so \(names) still \(apps.count == 1 ? "runs" : "run") without this build."
+                        var banner = Banner(kind: .warning, title: "Installed \(plan.manifest.name): relaunch \(names) to use it", detail: detail)
+                        banner.actionTitle = "Relaunch \(names) Now"
+                        banner.action = { self.relaunchAfterInstall(bundleIDs: ids, names: names, tweak: plan.manifest.name) }
+                        self.banner = banner
+                    } else {
+                        self.banner = Banner(kind: r.problems.isEmpty ? .success : .warning, title: "Installed \(plan.manifest.name)", detail: detail)
+                    }
                 case let .failure(error):
                     if error as? WriteError == .cancelled {
                         self.installReview?.error = "Cancelled. Nothing was changed."

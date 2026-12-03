@@ -7,7 +7,7 @@ let tweakUsage = """
 usage:
   dw tweak install <folder|manifest.workbench.plist|package.dwtweak>... [--for <bundleID>]... [--dylib <built.dylib>]
                    [--also <bundleID>]... [--allow-downgrade] [--force] [--allow-apply-command]
-                   [--allow-signer-change] [--dry-run]
+                   [--allow-signer-change] [--respring] [--dry-run]
   dw tweak pack <folder> [--out <dir>]
   dw tweak uninstall <tweakID|manifest.workbench.plist> [--keep-file] [--keep-rules] [--force] [--dry-run]
   dw tweak approve <tweakID|manifest|dylib path>... | --all [--dry-run]
@@ -44,6 +44,8 @@ usage:
   new        a ready-to-build tweak folder (default ./<Name>) with the SDK vendored in.
 
   --dry-run   print the plan; change nothing
+  --respring  (install) afterwards, relaunch the running apps the tweak is enabled for, like
+              `dw respring --only <those apps>`; without it, they keep the old build until they next launch
   --root DIR  (testing) use DIR/etc/dynjectd.conf, DIR/lib/tweaks, DIR/Tweaks, a Safe Mode file in DIR and the
               agents' plists in DIR/LaunchAgents (depends); restarts are simulated and no administrator prompt
               can appear
@@ -56,7 +58,7 @@ struct TweakArguments {
 
     static let valued: Set<String> = ["--for", "--dylib", "--root", "--id", "--app", "--dir", "--sdk", "--also", "--out"]
     static let boolean: Set<String> = ["--dry-run", "--keep-file", "--keep-rules", "--allow-downgrade", "--force", "--all",
-                                       "--allow-apply-command", "--allow-signer-change"]
+                                       "--allow-apply-command", "--allow-signer-change", "--respring"]
 
     init(_ args: [String]) {
         var i = 0
@@ -231,10 +233,23 @@ func tweakInstall(_ path: String, _ a: TweakArguments) {
         printLines(result.problems, prefix: "warning: ")
         if ctx.locations.isLive { republishAppleMenu(ctx.locations) }
         let apps = plan.enabledFor + plan.alreadyEnabledFor
-        print("""
-        Installed \(plan.manifest.name). Apps load tweaks only at launch: relaunch \(apps.isEmpty ? "the apps you enable it for" : apps.map(\.displayName).joined(separator: ", ")) \
-        with `dw respring` (or Workbench → Respring…).
-        """)
+        let ids = apps.map(\.bundleID).joined(separator: ",")
+        print("Installed \(plan.manifest.name).")
+        if plan.dylibAction == .unchanged && plan.enabledFor.isEmpty && !apps.isEmpty {
+            // Only the manifest changed: the running apps already have this build.
+        } else if apps.isEmpty {
+            print("NOT ACTIVE YET: apps load tweaks only at launch; relaunch the apps you enable it for.")
+        } else if a.flags.contains("--respring") && ctx.locations.isLive {
+            print("Relaunching \(apps.map(\.displayName).joined(separator: ", ")) so it takes effect…")
+            respringCommand(["--only", ids])
+        } else {
+            print("""
+            NOT ACTIVE YET: apps load tweaks only at launch, so \(apps.map(\.displayName).joined(separator: ", ")) \
+            still \(apps.count == 1 ? "runs" : "run") without this build.
+              relaunch now:  dw respring --only \(ids)   (or Workbench → Respring…)
+              next time:     add --respring to dw tweak install
+            """)
+        }
         if apps.isEmpty && plan.declares {
             print("It is declared but enabled nowhere yet: add --for <bundleID>, or use Workbench → Apps & Injection.")
         }

@@ -41,6 +41,13 @@ struct Banner: Identifiable, Equatable {
     var kind: Kind
     var title: String
     var detail: String?
+    /// A button under the text (after an install: relaunch the apps so the tweak takes effect).
+    var actionTitle: String?
+    var action: (@MainActor () -> Void)?
+
+    static func == (a: Banner, b: Banner) -> Bool {
+        a.id == b.id && a.kind == b.kind && a.title == b.title && a.detail == b.detail && a.actionTitle == b.actionTitle
+    }
 }
 
 struct EditSummary: Equatable {

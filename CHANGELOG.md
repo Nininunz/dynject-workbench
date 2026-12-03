@@ -7,6 +7,11 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- `dw tweak install --respring` relaunches the running apps the tweak is
+  enabled for once it is installed. without it, the install now says plainly
+  that the tweak is not active yet and prints the exact `dw respring` command.
+- Workbench's banner after an install says the tweak is not active yet and has
+  a Relaunch Now button for the apps it is enabled for.
 - `dw respring` and `dw why` know Siri AI (`com.apple.campo`): launchd runs it
   under its own label, and respring restarts it like the other system agents
   (`--system`, or name it with `--only`).
