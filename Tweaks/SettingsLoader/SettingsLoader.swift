@@ -16,6 +16,7 @@
 //   the way Apple's pages build them: keyed archives of title, isRoot, hasPushedContent, ... and a path whose data
 //   is {"navigationPath":{"data":base64(NavigationPath's codable form)}}.
 import AppKit
+import Darwin
 import DynjectCore
 import DynjectSettingsUI
 import ExtensionFoundation
@@ -318,13 +319,60 @@ final class Store: ObservableObject {
     private var pendingSaves: [String: DispatchWorkItem] = [:]
     private var scannedApps = false
     private var manifestFiles: [String: Data] = [:]
-    private var refreshTimer: Timer?
+    private var manifestWatchers: [DispatchSourceFileSystemObject] = []
+    private var watchedDirectories: [String] = []
+    private var pendingRefresh: DispatchWorkItem?
 
-    private func installedManifestFiles() -> [String: Data] {
+    private func manifestDirectories() -> [String] {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Dynject Workbench", isDirectory: true)
+        return TweakManifestLoader.defaultDirectories(supportDirectory: support)
+    }
+
+    private func existingDirectory(atOrAbove path: String) -> String? {
+        var candidate = path
+        var isDirectory: ObjCBool = false
+        while !FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory) || !isDirectory.boolValue {
+            let parent = (candidate as NSString).deletingLastPathComponent
+            if parent == candidate { return nil }
+            candidate = parent
+        }
+        return candidate
+    }
+
+    private func watchManifestDirectories() {
+        let directories = Array(Set(manifestDirectories().compactMap(existingDirectory(atOrAbove:)))).sorted()
+        guard directories != watchedDirectories else { return }
+        manifestWatchers.forEach { $0.cancel() }
+        manifestWatchers = []
+        watchedDirectories = directories
+        for directory in directories {
+            let descriptor = Darwin.open(directory, O_EVTONLY)
+            guard descriptor >= 0 else { continue }
+            let watcher = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor,
+                eventMask: [.write, .delete, .rename], queue: .main)
+            watcher.setEventHandler { [weak self] in self?.scheduleRefresh() }
+            watcher.setCancelHandler { Darwin.close(descriptor) }
+            manifestWatchers.append(watcher)
+            watcher.resume()
+        }
+    }
+
+    private func scheduleRefresh() {
+        pendingRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingRefresh = nil
+            self.refreshIfChanged()
+            self.watchManifestDirectories() // a missing Tweaks folder may have just been created
+        }
+        pendingRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    private func installedManifestFiles() -> [String: Data] {
         var files: [String: Data] = [:]
-        for directory in TweakManifestLoader.defaultDirectories(supportDirectory: support) {
+        for directory in manifestDirectories() {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
             for name in names where name.hasSuffix(TweakManifest.fileSuffix) {
                 let path = (directory as NSString).appendingPathComponent(name)
@@ -368,15 +416,15 @@ final class Store: ObservableObject {
 
     func beginWatching() {
         refreshIfChanged()
-        guard refreshTimer == nil else { return }
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            self?.refreshIfChanged()
-        }
+        watchManifestDirectories()
     }
 
     func endWatching() {
-        refreshTimer?.invalidate()
-        refreshTimer = nil
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
+        manifestWatchers.forEach { $0.cancel() }
+        manifestWatchers = []
+        watchedDirectories = []
     }
 
     func title(of id: String) -> String { manifests.first { $0.id == id }?.name ?? id }
@@ -389,6 +437,7 @@ final class Store: ObservableObject {
             do { try s.persist() } catch { log.error("saving \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)") }
             if let command = s.manifest.applyCommand { DispatchQueue.global().async { _ = ApplyCommandRunner.run(command) } }
             self?.pendingSaves[id] = nil
+            self?.refreshIfChanged()
         }
         pendingSaves[id] = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
