@@ -4,19 +4,23 @@
   <key>formatVersion</key><integer>1</integer>
   <key>identifier</key><string>local.dynject.spotlightdrawer</string>
   <key>name</key><string>Spotlight Drawer</string>
-  <key>summary</key><string>Adjusts Spotlight's Apps drawer width, columns, and height.</string>
-  <key>version</key><string>0.1.3</string>
+  <key>summary</key><string>Sets the number of columns in Spotlight’s Apps grid.</string>
+  <key>version</key><string>0.1.17</string>
   <key>dylib</key><string>/opt/dynject/lib/tweaks/libSpotlightDrawer.dylib</string>
   <key>minimumSystemVersion</key><string>27.2</string>
   <key>testedSystemVersions</key><string>27.2</string>
-  <key>takesEffect</key><string>relaunch</string>
+  <key>takesEffect</key><string>live</string>
   <key>sections</key><array><dict>
     <key>title</key><string>Apps grid</string>
     <key>items</key><array>
-      <dict><key>type</key><string>switch</string><key>key</key><string>enabled</string><key>title</key><string>Customize drawer</string><key>default</key><true/></dict>
-      <dict><key>type</key><string>slider</string><key>key</key><string>columns</string><key>title</key><string>Columns (screen fit)</string><key>min</key><integer>5</integer><key>max</key><integer>16</integer><key>step</key><integer>1</integer><key>integer</key><true/><key>default</key><integer>10</integer><key>enabledIf</key><string>enabled</string></dict>
-      <dict><key>type</key><string>switch</string><key>key</key><string>customHeight</string><key>title</key><string>Custom height</string><key>default</key><true/><key>enabledIf</key><string>enabled</string></dict>
-      <dict><key>type</key><string>slider</string><key>key</key><string>heightPoints</string><key>title</key><string>Height (points)</string><key>min</key><integer>520</integer><key>max</key><integer>1200</integer><key>step</key><integer>40</integer><key>integer</key><true/><key>default</key><integer>800</integer><key>enabledIf</key><string>customHeight</string></dict>
+      <dict><key>type</key><string>switch</string><key>key</key><string>enabled</string><key>title</key><string>Custom columns</string><key>default</key><true/></dict>
+      <dict><key>type</key><string>slider</string><key>key</key><string>columns</string><key>title</key><string>Columns</string><key>min</key><integer>5</integer><key>max</key><integer>16</integer><key>step</key><integer>1</integer><key>integer</key><true/><key>default</key><integer>10</integer><key>enabledIf</key><string>enabled</string></dict>
+    </array>
+  </dict><dict>
+    <key>title</key><string>Window</string>
+    <key>items</key><array>
+      <dict><key>type</key><string>switch</string><key>key</key><string>lockPosition</string><key>title</key><string>Lock window position</string><key>default</key><true/></dict>
+      <dict><key>type</key><string>button</string><key>key</key><string>resetPosition</string><key>title</key><string>Reset Window Position</string><key>footer</key><string>Puts the Spotlight window back where macOS opens it, from the next time it opens.</string></dict>
     </array>
   </dict></array>
 </dict></plist>

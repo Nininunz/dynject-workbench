@@ -19,11 +19,11 @@ _Static_assert(sizeof(SDGridBehavior) == 0xe1, "grid behavior ABI changed");
 static DHFunctionHook *sGridBrowse;
 static DHHook *sAppSectionBuilder;
 static DHHook *sPredictionRequest;
+static atomic_bool sPredictionLogged;
+static DHHook *sWindowMouseDragged;
 static atomic_bool sLogged;
 static atomic_bool sColumnLogged;
-static atomic_bool sPredictionLogged;
-static atomic_bool sSuggestionsLogged;
-static atomic_bool sHeightLogged;
+static atomic_bool sDragLogged;
 static atomic_int sEffectiveColumns;
 static NSString *const sTweakID = @"local.dynject.spotlightdrawer";
 
@@ -38,8 +38,7 @@ static NSInteger SDColumns(void) {
     return effective >= 5 ? effective : SDRequestedColumns();
 }
 
-// gridBrowse is requested on Spotlight's UI thread. Cache its screen-fit result
-// for the app-directory callback, which can arrive on a background thread.
+// Use the same display-fitted count for drawer width and app sections.
 static NSInteger SDScreenColumnLimit(void) {
     NSScreen *screen = NSApp.keyWindow.screen;
     if (!screen) {
@@ -53,12 +52,6 @@ static NSInteger SDScreenColumnLimit(void) {
     if (!isfinite(available) || available <= 0) return 7;
     NSInteger limit = 7 + (NSInteger)floor((available - 844.0) / 108.0);
     return MAX(5, MIN(16, limit));
-}
-
-static double SDHeight(void) {
-    double value = DTPrefDouble(sTweakID, @"heightPoints", 800.0);
-    if (!isfinite(value)) value = 800.0;
-    return fmin(fmax(round(value / 40.0) * 40.0, 520.0), 1200.0);
 }
 
 static double SDReadDouble(const SDGridBehavior *behavior, size_t offset) {
@@ -86,13 +79,6 @@ static SDGridBehavior SDGridBrowse(void) {
     double width = minimum + (columns - 7.0) * 108.0;
     SDWriteDouble(&behavior, 0, width);
     SDWriteDouble(&behavior, 0x30, width);
-    if (SDReadDouble(&behavior, 0x08) == 520.0 &&
-        DTPrefBool(sTweakID, @"customHeight", YES)) {
-        double height = SDHeight();
-        SDWriteDouble(&behavior, 0x08, height);
-        if (!atomic_exchange(&sHeightLogged, true))
-            DHLog(@"Spotlight grid minimum height 520 -> %.0f", height);
-    }
     if (!atomic_exchange(&sLogged, true))
         DHLog(@"Spotlight grid width %.0f -> %.0f (%ld requested, %ld fitted columns)",
               minimum, width, (long)requested, (long)columns);
@@ -101,10 +87,6 @@ static SDGridBehavior SDGridBrowse(void) {
 
 static id SDBuildAppSection(id self, SEL command, id title, id identifier, int style,
                             NSUInteger columns, id appIdentities) {
-    if ([identifier isKindOfClass:[NSString class]] &&
-        [identifier hasPrefix:@"com.apple.spotlight.zkw.apps.Suggestions"] &&
-        !atomic_exchange(&sSuggestionsLogged, true))
-        DHLog(@"Spotlight recommendations builder received %lu app identities", (unsigned long)[appIdentities count]);
     if (DTPrefBool(sTweakID, @"enabled", YES) && columns == 7) {
         NSInteger target = SDColumns();
         if (!atomic_exchange(&sColumnLogged, true))
@@ -116,23 +98,68 @@ static id SDBuildAppSection(id self, SEL command, id title, id identifier, int s
                         self, command, title, identifier, style, columns, appIdentities);
 }
 
+// The recommended row asks the app-prediction service for seven apps. Ask for
+// one per column instead; the reply can arrive on a background thread, so the
+// count comes from the cached display-fitted value.
 static void SDPredictedApps(id self, SEL command, NSUInteger maximum, BOOL defaults, id reply) {
     if (DTPrefBool(sTweakID, @"enabled", YES) && maximum == 7 && !defaults) {
         NSUInteger target = (NSUInteger)SDColumns();
         if (!atomic_exchange(&sPredictionLogged, true))
-            DHLog(@"AppDirectory prediction request maximum %lu -> %lu, default categories %d",
-                  (unsigned long)maximum, (unsigned long)target, defaults);
+            DHLog(@"AppDirectory prediction request maximum %lu -> %lu", (unsigned long)maximum, (unsigned long)target);
         maximum = target;
     }
     DH_CALL_ORIG(sPredictionRequest, void (*)(id, SEL, NSUInteger, BOOL, id),
                  self, command, maximum, defaults, reply);
 }
 
-DH_CTOR("local.dynject.spotlightdrawer", "com.apple.Spotlight") {
+// Spotlight moves its own window from mouse-dragged events. Dropping them
+// leaves the window where macOS puts it; clicks still work.
+static void SDWindowMouseDragged(id self, SEL command, NSEvent *event) {
+    if (DTPrefBool(sTweakID, @"lockPosition", YES)) {
+        if (!atomic_exchange(&sDragLogged, true)) DHLog(@"Spotlight window drag ignored");
+        return;
+    }
+    DH_CALL_ORIG(sWindowMouseDragged, void (*)(id, SEL, NSEvent *), self, command, event);
+}
+
+// The Reset Window Position button stores the time it was pressed. A press
+// newer than the last one handled removes the saved position from the app's
+// own preferences; the app reads them each time it shows the window, so the
+// next showing is back where macOS puts it. No restart is needed.
+static void SDHandleReset(void) {
+    double pressed = DTPrefDouble(sTweakID, @"resetPosition", 0);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (!isfinite(pressed) || pressed <= [defaults doubleForKey:@"SDResetPositionHandled"]) return;
+    [defaults setDouble:pressed forKey:@"SDResetPositionHandled"];
+    [defaults removeObjectForKey:@"userHasMovedWindow"];
+    [defaults removeObjectForKey:@"lastWindowPosition"];
+    DHLog(@"Spotlight window position reset");
+}
+
+// With Siri AI turned on, macOS disables Spotlight.app and Siri AI
+// (com.apple.campo) hosts the Apps drawer with the same frameworks.
+DH_CTOR("local.dynject.spotlightdrawer", "com.apple.Spotlight", "com.apple.campo") {
     char build[64] = {0};
     size_t length = sizeof(build);
     if (sysctlbyname("kern.osversion", build, &length, NULL, 0) != 0 ||
         strcmp(build, "26B131") != 0) return;
+
+    Class window = DHClass("SpotlightUIInternal.FluidWindow");
+    if (window) sWindowMouseDragged = DHHookMessage(window, @selector(mouseDragged:),
+                                                    (IMP)SDWindowMouseDragged, NULL);
+    DHLog(@"Spotlight window drag hook installed: %d", sWindowMouseDragged != NULL);
+    // Forget a position saved by an earlier drag, before the app reads it.
+    if (sWindowMouseDragged && DTPrefBool(sTweakID, @"lockPosition", YES)) {
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        if ([defaults boolForKey:@"userHasMovedWindow"]) {
+            [defaults removeObjectForKey:@"userHasMovedWindow"];
+            [defaults removeObjectForKey:@"lastWindowPosition"];
+            DHLog(@"Spotlight saved window position cleared");
+        }
+    }
+
+    SDHandleReset();
+    DTPrefObserve(sTweakID, nil, ^{ SDHandleReset(); });
 
     void *image = dlopen("/System/Library/PrivateFrameworks/SpotlightUIShared.framework/SpotlightUIShared", RTLD_NOW | RTLD_NOLOAD);
     if (!image) return;

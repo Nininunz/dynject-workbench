@@ -20,6 +20,12 @@ unreleased
 - tweak settings can have a `button` item: a press stores the time under its
   key, and the tweak acts on a value newer than the last one it handled.
   SettingsLoader 0.1.4 draws it in System Settings.
+- Spotlight Drawer 0.1.17 keeps the 5–16 column setting and fits the grid to
+  the active display; the recommended row asks for one app per column and
+  macOS controls the height. it also loads in Siri AI, which hosts the Apps
+  drawer when Siri AI is on. a "Lock window position" setting (on by default)
+  stops the window being dragged, and a Reset Window Position button puts it
+  back where macOS opens it. its settings apply the next time the drawer opens.
 
 
 0.1.27 (2026-12-02)
