@@ -26,6 +26,11 @@ lower than the selected value on smaller displays. Turn off Custom height to
 restore Apple's original height policy. Spotlight may still use a taller window
 when its content needs more room.
 
+Spotlight can remember a dragged window position and reuse it after the Apps
+drawer changes size. The tweak centers the Apps window on its display while
+the grid opens and settles, using the display's usable area. Ordinary Spotlight
+search is not repositioned.
+
 The sizing hook uses a private Swift ABI. All hooks are limited to build
 `26B131`; the sizing hook also checks the original 844-point values. A macOS
 update requires rechecking the private layouts and selectors. The setting takes

@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <dispatch/dispatch.h>
 #import <dlfcn.h>
 #import <math.h>
 #import <objc/runtime.h>
@@ -24,7 +25,9 @@ static atomic_bool sColumnLogged;
 static atomic_bool sPredictionLogged;
 static atomic_bool sSuggestionsLogged;
 static atomic_bool sHeightLogged;
+static atomic_bool sCenterLogged;
 static atomic_int sEffectiveColumns;
+static CFAbsoluteTime sCenterUntil;
 static NSString *const sTweakID = @"local.dynject.spotlightdrawer";
 
 static NSInteger SDRequestedColumns(void) {
@@ -81,6 +84,39 @@ static void SDWriteDouble(SDGridBehavior *behavior, size_t offset, double value)
     memcpy(behavior->bytes + offset, &value, sizeof(value));
 }
 
+// Spotlight remembers a dragged search-field origin and reuses it when the
+// Apps drawer changes size. Center only the wide Apps window while it opens.
+static void SDCenterAppsWindow(NSWindow *window) {
+    if (!window || CFAbsoluteTimeGetCurrent() > sCenterUntil) return;
+    NSRect frame = window.frame;
+    if (frame.size.width < 600.0) return;
+    NSScreen *screen = window.screen ?: SDTargetScreen();
+    if (!screen) return;
+    NSRect visible = screen.visibleFrame;
+    NSPoint origin = NSMakePoint(round(NSMidX(visible) - frame.size.width / 2.0),
+                                 round(NSMidY(visible) - frame.size.height / 2.0));
+    if (fabs(frame.origin.x - origin.x) < 1.0 &&
+        fabs(frame.origin.y - origin.y) < 1.0) return;
+    [window setFrameOrigin:origin];
+    if (!atomic_exchange(&sCenterLogged, true))
+        DHLog(@"Centered Apps window %@ from %.0f,%.0f to %.0f,%.0f",
+              NSStringFromClass(window.class), frame.origin.x, frame.origin.y,
+              origin.x, origin.y);
+}
+
+static void SDCenterCurrentAppsWindow(void) {
+    NSWindow *window = NSApp.keyWindow;
+    if (!window || window.frame.size.width < 600.0) {
+        for (NSWindow *candidate in NSApp.windows) {
+            if (candidate.isVisible && candidate.frame.size.width >= 600.0) {
+                window = candidate;
+                break;
+            }
+        }
+    }
+    SDCenterAppsWindow(window);
+}
+
 static SDGridBehavior SDGridBrowse(void) {
     SDGridBehavior behavior = DH_CALL_FUNCTION_ORIG(sGridBrowse, SDGridBehavior (*)(void));
     if (!DTPrefBool(sTweakID, @"enabled", YES)) return behavior;
@@ -96,6 +132,8 @@ static SDGridBehavior SDGridBrowse(void) {
     double width = minimum + (columns - 7.0) * 108.0;
     SDWriteDouble(&behavior, 0, width);
     SDWriteDouble(&behavior, 0x30, width);
+    sCenterUntil = CFAbsoluteTimeGetCurrent() + 3.0;
+    dispatch_async(dispatch_get_main_queue(), ^{ SDCenterCurrentAppsWindow(); });
     if (SDReadDouble(&behavior, 0x08) == 520.0 &&
         DTPrefBool(sTweakID, @"customHeight", YES)) {
         double height = SDHeight();
@@ -150,6 +188,15 @@ DH_CTOR("local.dynject.spotlightdrawer", "com.apple.Spotlight") {
     if (!getter) return;
     sGridBrowse = DHHookFunction(getter, (void *)SDGridBrowse, NULL);
     DHLog(@"Spotlight grid sizing hook installed: %d", sGridBrowse != NULL);
+    if (sGridBrowse) {
+        NSNotificationCenter *notifications = NSNotificationCenter.defaultCenter;
+        for (NSNotificationName name in @[NSWindowDidMoveNotification, NSWindowDidResizeNotification]) {
+            [notifications addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                if ([NSThread isMainThread]) SDCenterAppsWindow(note.object);
+                else dispatch_async(dispatch_get_main_queue(), ^{ SDCenterAppsWindow(note.object); });
+            }];
+        }
+    }
     Class builder = DHClass("SPUISAppBrowseSectionBuilder");
     if (builder) sAppSectionBuilder = DHHookMessage(object_getClass(builder),
         @selector(appSectionWithTitle:identifier:style:numberOfColumns:appIdentities:),
