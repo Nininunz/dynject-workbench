@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.28 (2026-12-03)
+-------------------
+
 - `dw tweak install --respring` relaunches the running apps the tweak is
   enabled for once it is installed. without it, the install now says plainly
   that the tweak is not active yet and prints the exact `dw respring` command.

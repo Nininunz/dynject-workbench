@@ -126,7 +126,7 @@ that shows the diff and which installed apps change.
 ## Tweaks page
 
 A tweak with a manifest is listed under **Tweaks**. Workbench draws native controls (switch, slider, number, color,
-choice, text, app list) and adds a "<Tweak> for <App>" panel with per-app overrides to each app's detail pane.
+choice, text, app list, button) and adds a "<Tweak> for <App>" panel with per-app overrides to each app's detail pane.
 Changes save instantly (snapshot first, **Revert Session** to undo). Workbench then posts `dynject.tweak.<id>.changed`
 and runs the tweak's optional apply command. Details: [tweak-format.md](tweak-format.md#how-workbench-behaves).
 
