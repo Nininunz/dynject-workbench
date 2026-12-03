@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>formatVersion</key><integer>1</integer>
+  <key>identifier</key><string>local.dynject.spotlightdrawer</string>
+  <key>name</key><string>Spotlight Drawer</string>
+  <key>summary</key><string>Widens Spotlight's Apps grid to show more columns.</string>
+  <key>version</key><string>0.1.0</string>
+  <key>dylib</key><string>/opt/dynject/lib/tweaks/libSpotlightDrawer.dylib</string>
+  <key>minimumSystemVersion</key><string>27.2</string>
+  <key>testedSystemVersions</key><string>27.2</string>
+  <key>takesEffect</key><string>relaunch</string>
+  <key>sections</key><array><dict>
+    <key>title</key><string>Apps grid</string>
+    <key>items</key><array>
+      <dict><key>type</key><string>switch</string><key>key</key><string>enabled</string><key>title</key><string>Wider drawer</string><key>default</key><true/></dict>
+      <dict><key>type</key><string>slider</string><key>key</key><string>columns</string><key>title</key><string>Target columns</string><key>min</key><integer>7</integer><key>max</key><integer>11</integer><key>step</key><integer>1</integer><key>integer</key><true/><key>default</key><integer>10</integer><key>enabledIf</key><string>enabled</string></dict>
+    </array>
+  </dict></array>
+</dict></plist>

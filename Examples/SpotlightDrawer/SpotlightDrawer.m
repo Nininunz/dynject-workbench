@@ -1,0 +1,88 @@
+#import <AppKit/AppKit.h>
+#import <dlfcn.h>
+#import <math.h>
+#import <objc/runtime.h>
+#import <stdatomic.h>
+#import <string.h>
+#import <sys/sysctl.h>
+
+#import "DynjectHook.h"
+#import "DynjectTweak.h"
+
+// macOS 27.2.1 (26B131): ResultPlatterBehavior.gridBrowse is the Apps grid's
+// sizing policy. Its minSize begins at byte 0 and preferredSize at byte 0x30.
+// Swift returns this value indirectly through x8 on arm64. Keep its exact
+// 0xe1-byte value layout so the original fills the caller's return buffer.
+typedef struct { unsigned char bytes[0xe1]; } SDGridBehavior;
+_Static_assert(sizeof(SDGridBehavior) == 0xe1, "grid behavior ABI changed");
+
+static DHFunctionHook *sGridBrowse;
+static DHHook *sAppSectionBuilder;
+static atomic_bool sLogged;
+static atomic_bool sColumnLogged;
+static NSString *const sTweakID = @"local.dynject.spotlightdrawer";
+
+static NSInteger SDColumns(void) {
+    double value = DTPrefDouble(sTweakID, @"columns", 10.0);
+    if (!isfinite(value)) value = 10.0;
+    return (NSInteger)fmin(fmax(round(value), 7.0), 11.0);
+}
+
+static double SDReadDouble(const SDGridBehavior *behavior, size_t offset) {
+    double value;
+    memcpy(&value, behavior->bytes + offset, sizeof(value));
+    return value;
+}
+
+static void SDWriteDouble(SDGridBehavior *behavior, size_t offset, double value) {
+    memcpy(behavior->bytes + offset, &value, sizeof(value));
+}
+
+static SDGridBehavior SDGridBrowse(void) {
+    SDGridBehavior behavior = DH_CALL_FUNCTION_ORIG(sGridBrowse, SDGridBehavior (*)(void));
+    if (!DTPrefBool(sTweakID, @"enabled", YES)) return behavior;
+
+    // This policy is only known for 26B131. If Apple changes it, leave it alone.
+    double minimum = SDReadDouble(&behavior, 0);
+    double preferred = SDReadDouble(&behavior, 0x30);
+    if (minimum != 844.0 || preferred != 844.0) return behavior;
+
+    double columns = SDColumns();
+    double width = minimum + (columns - 7.0) * 108.0;
+    SDWriteDouble(&behavior, 0, width);
+    SDWriteDouble(&behavior, 0x30, width);
+    if (!atomic_exchange(&sLogged, true)) DHLog(@"Spotlight grid width %.0f -> %.0f (%.0f target columns)", minimum, width, columns);
+    return behavior;
+}
+
+static id SDBuildAppSection(id self, SEL command, id title, id identifier, int style,
+                            NSUInteger columns, id appIdentities) {
+    if (DTPrefBool(sTweakID, @"enabled", YES) && columns == 7) {
+        NSInteger target = SDColumns();
+        if (!atomic_exchange(&sColumnLogged, true))
+            DHLog(@"Spotlight app section %@ columns %lu -> %ld", identifier,
+                  (unsigned long)columns, (long)target);
+        columns = (NSUInteger)target;
+    }
+    return DH_CALL_ORIG(sAppSectionBuilder, id (*)(id, SEL, id, id, int, NSUInteger, id),
+                        self, command, title, identifier, style, columns, appIdentities);
+}
+
+DH_CTOR("local.dynject.spotlightdrawer", "com.apple.Spotlight") {
+    char build[64] = {0};
+    size_t length = sizeof(build);
+    if (sysctlbyname("kern.osversion", build, &length, NULL, 0) != 0 ||
+        strcmp(build, "26B131") != 0) return;
+
+    void *image = dlopen("/System/Library/PrivateFrameworks/SpotlightUIShared.framework/SpotlightUIShared", RTLD_NOW | RTLD_NOLOAD);
+    if (!image) return;
+    void *getter = dlsym(image, "$s17SpotlightUIShared21ResultPlatterBehaviorV10gridBrowseACvgZ");
+    if (!getter) return;
+    sGridBrowse = DHHookFunction(getter, (void *)SDGridBrowse, NULL);
+    DHLog(@"Spotlight grid sizing hook installed: %d", sGridBrowse != NULL);
+    Class builder = DHClass("SPUISAppBrowseSectionBuilder");
+    if (builder) sAppSectionBuilder = DHHookMessage(object_getClass(builder),
+        @selector(appSectionWithTitle:identifier:style:numberOfColumns:appIdentities:),
+        (IMP)SDBuildAppSection, NULL);
+    DHLog(@"Spotlight app section builder hook installed: %d", sAppSectionBuilder != NULL);
+}
