@@ -97,13 +97,11 @@ static SDGridBehavior SDGridBrowse(void) {
     SDWriteDouble(&behavior, 0, width);
     SDWriteDouble(&behavior, 0x30, width);
     if (SDReadDouble(&behavior, 0x08) == 520.0 &&
-        SDReadDouble(&behavior, 0x38) == 5000.0 &&
         DTPrefBool(sTweakID, @"customHeight", YES)) {
         double height = SDHeight();
         SDWriteDouble(&behavior, 0x08, height);
-        SDWriteDouble(&behavior, 0x38, height);
         if (!atomic_exchange(&sHeightLogged, true))
-            DHLog(@"Spotlight grid minimum height 520 and preferred height 5000 -> %.0f", height);
+            DHLog(@"Spotlight grid minimum height 520 -> %.0f", height);
     }
     if (!atomic_exchange(&sLogged, true))
         DHLog(@"Spotlight grid width %.0f -> %.0f (%ld requested, %ld fitted columns)",

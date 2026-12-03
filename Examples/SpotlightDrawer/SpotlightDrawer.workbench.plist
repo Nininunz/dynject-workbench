@@ -5,7 +5,7 @@
   <key>identifier</key><string>local.dynject.spotlightdrawer</string>
   <key>name</key><string>Spotlight Drawer</string>
   <key>summary</key><string>Adjusts Spotlight's Apps drawer width, columns, and height.</string>
-  <key>version</key><string>0.1.4</string>
+  <key>version</key><string>0.1.5</string>
   <key>dylib</key><string>/opt/dynject/lib/tweaks/libSpotlightDrawer.dylib</string>
   <key>minimumSystemVersion</key><string>27.2</string>
   <key>testedSystemVersions</key><string>27.2</string>
