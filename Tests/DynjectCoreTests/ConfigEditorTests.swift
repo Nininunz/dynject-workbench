@@ -154,6 +154,24 @@ final class ConfigEditorTests: XCTestCase {
         XCTAssertEqual(injected(Apps.outside, r.document.text).contains("/opt/dynject/lib/tweaks/libBeta.dylib"), true)
     }
 
+    /// Siri AI: launchd starts it as "com.apple.campo", which doesn't contain "Siri AI". The label itself is allowed,
+    /// and a dylib that is on by default is kept out of it.
+    func testLaunchdLabelWithoutTheExecutableNameIsAllowedByLabel() throws {
+        let siri = InstalledApp(displayName: "Siri AI", bundleID: "com.apple.campo", executableName: "Siri AI",
+                                executablePath: "/System/Applications/Siri AI.app/Contents/MacOS/Siri AI",
+                                bundlePath: "/System/Applications/Siri AI.app")
+        let target = InjectionTarget(app: siri, service: "com.apple.campo")
+        let x = "/opt/dynject/lib/tweaks/libX.dylib", wide = "/opt/dynject/lib/tweaks/libWide.dylib"
+        let text = "dylib:\(wide):allow\ndylib:\(x):deny\nallow:Calculator\n"
+        let r = try ConfigEditor.setInjection(true, dylib: x, for: target, in: ConfigDocument(text: text),
+                                              allTargets: [target], fileExists: exists())
+        XCTAssertTrue(r.document.text.contains("allow:com.apple.campo\n"), r.document.text)
+        XCTAssertTrue(r.document.text.contains("dylib-override:\(wide):deny:com.apple.campo\n"), r.document.text)
+        XCTAssertTrue(r.notes.contains { $0.contains("libWide.dylib") }, "\(r.notes)")
+        let evaluation = PolicyEvaluator.evaluate(app: siri, service: target.service, config: EffectiveConfig(document: r.document), fileExists: exists())
+        XCTAssertEqual(evaluation.injectedDylibs, [x])
+    }
+
     /// MenuBarAgent: launchd starts it as "com.apple.MenuBarAgent", which no built-in pattern admits; allow:MenuBarAgent
     /// (part of that label) does. A system daemon's label isn't opened that way.
     func testLaunchdLabelGetsAnAllowGate() throws {

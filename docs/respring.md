@@ -43,7 +43,8 @@ By default: the pending apps, minus these (each can be named with `--include` or
 another app started) and includes Finder. `--exclude` always wins. `--only <id>` considers just the named apps.
 
 macOS's own UI agents are left out unless asked for: `--system`, or naming one with `--only` or `--include`. They
-are the Dock, Control Center, MenuBarAgent (the menu bar), SystemUIServer and Notification Center, the processes
+are the Dock, Control Center, MenuBarAgent (the menu bar), SystemUIServer, Notification Center and Siri AI
+(`com.apple.campo`, which hosts Spotlight and the Apps drawer when Siri AI is on), the processes
 tweaks for the menu bar and the Dock go into. launchd starts them and keeps them running, so they're relaunched
 differently (below), and the screen flickers while one restarts. `--all` alone doesn't bring them in.
 

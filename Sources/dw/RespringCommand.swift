@@ -15,7 +15,7 @@ usage: dw respring [--dry-run] [--all] [--system] [--include <bundleID>]... [--e
   --dry-run          print the plan only; nothing is quit or opened
   --all              every running app (Finder too), not just pending ones
   --system           also macOS's UI agents that tweaks can be in: the Dock, Control Center, the menu bar
-                     (MenuBarAgent), SystemUIServer, Notification Center. they're quit with SIGTERM, like killall,
+                     (MenuBarAgent), SystemUIServer, Notification Center, Siri AI. they're quit with SIGTERM, like killall,
                      and launchd starts them again (never opened by dw); the screen flickers while they restart.
                      naming one with --only or --include brings it in too
   --include ID       also relaunch this app (even a terminal, editor, Workbench, or one that is up to date)

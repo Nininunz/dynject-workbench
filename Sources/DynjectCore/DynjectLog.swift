@@ -169,6 +169,7 @@ public enum ServiceNameResolver {
         "com.apple.menubaragent": "com.apple.MenuBarAgent",
         "com.apple.systemuiserver": "com.apple.SystemUIServer.agent",
         "com.apple.notificationcenterui": "com.apple.notificationcenterui.agent",
+        "com.apple.campo": "com.apple.campo",
     ]
 
     public static func resolve(_ app: InstalledApp, log: DynjectLogSnapshot?) -> ServiceName {

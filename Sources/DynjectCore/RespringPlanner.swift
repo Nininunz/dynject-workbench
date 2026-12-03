@@ -330,11 +330,12 @@ public struct RespringPlan: Sendable {
 // MARK: - Exclusions
 
 /// macOS's UI agents that launchd starts and keeps running, and that tweaks are injected into (the menu bar, the Dock,
-/// Control Center). `dw respring --system` relaunches them: SIGTERM, then launchd starts them again.
+/// Control Center, and Siri AI, which hosts Spotlight and the Apps drawer when Siri AI is on).
+/// `dw respring --system` relaunches them: SIGTERM, then launchd starts them again.
 public enum RespringSystemAgents {
     public static let bundleIDs: [String] = [
         "com.apple.dock", "com.apple.controlcenter", "com.apple.MenuBarAgent", "com.apple.systemuiserver",
-        "com.apple.notificationcenterui",
+        "com.apple.notificationcenterui", "com.apple.campo",
     ]
 
     public static func contains(_ bundleID: String) -> Bool {

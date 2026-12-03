@@ -141,6 +141,33 @@ public enum ConfigEditor {
                 notes.append("Added \(rule): launchd starts \(app.displayName) as \(target.service), not as an \"application.\" service, so dynjectd's XPC filter lets it through only with an allow rule. It is a substring match on service names, executable names and paths.")
                 service = PolicyEvaluator.serviceGate(target.service, config: EffectiveConfig(document: doc))
             }
+            // A label that doesn't contain the executable's name (Siri AI runs as "com.apple.campo"): allow the label
+            // itself. That opens the app to every dylib that is on by default, so each of those gets a deny for this
+            // label first; the edit stays about the one dylib being enabled.
+            let effectiveLabel = EffectiveConfig(document: doc)
+            if !service.passed, !target.service.hasPrefix("application."), !target.service.isEmpty,
+               !target.service.contains(where: { ":\r\n".contains($0) }),
+               PolicyEvaluator.systemDaemonPattern(in: target.service) == nil,
+               effectiveLabel.denyRules.allSatisfy({ !target.service.contains($0.value) }) {
+                var kept: [String] = []
+                for other in effectiveLabel.dylibs.reversed() where other.path != dylib {
+                    let decider = other.overrides.first { target.service.contains($0.pattern) }
+                    guard decider?.allow ?? other.defaultAllow else { continue }
+                    let line = "dylib-override:\(other.path):deny:\(target.service)"
+                    doc.insertLine(line, at: decider?.line ?? ((other.overrides.last?.line ?? other.line) + 1))
+                    changes.append(.inserted(text: line))
+                    kept.insert((other.path as NSString).lastPathComponent, at: 0)
+                }
+                let rule = "allow:\(target.service)"
+                let insertAt = (EffectiveConfig(document: doc).allowRules.last?.line).map { $0 + 1 } ?? doc.lines.count
+                doc.insertLine(rule, at: insertAt)
+                changes.append(.inserted(text: rule))
+                notes.append("Added \(rule): launchd starts \(app.displayName) as \(target.service), not as an \"application.\" service, so dynjectd's XPC filter lets it through only with an allow rule. It is a substring match on service names, executable names and paths.")
+                if !kept.isEmpty {
+                    notes.append("That rule would also let \(kept.joined(separator: ", ")) into \(app.displayName) (on by default), so each gets a deny for \(target.service). Enable them there in Apps & Injection if you want them.")
+                }
+                service = PolicyEvaluator.serviceGate(target.service, config: EffectiveConfig(document: doc))
+            }
             if !service.passed {
                 throw InjectionEditError.blocked(
                     "dynjectd's XPC filter rejects this app: \(service.reason). Adjust allow/deny rules in the raw editor.")

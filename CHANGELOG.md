@@ -7,9 +7,11 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
-- Spotlight Drawer 0.1.3 accepts 5–16 requested columns and fits the drawer
-  to the active display. The app grid and recommendation request share the
-  fitted count.
+- `dw respring` and `dw why` know Siri AI (`com.apple.campo`): launchd runs it
+  under its own label, and respring restarts it like the other system agents
+  (`--system`, or name it with `--only`).
+- enabling a tweak for an app launchd runs under its own label (Siri AI) adds
+  `allow:<label>` itself, and keeps tweaks that are on by default out of it.
 
 
 0.1.27 (2026-12-02)
