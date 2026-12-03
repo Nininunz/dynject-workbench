@@ -23,12 +23,19 @@ static atomic_bool sLogged;
 static atomic_bool sColumnLogged;
 static atomic_bool sPredictionLogged;
 static atomic_bool sSuggestionsLogged;
+static atomic_bool sHeightLogged;
 static NSString *const sTweakID = @"local.dynject.spotlightdrawer";
 
 static NSInteger SDColumns(void) {
     double value = DTPrefDouble(sTweakID, @"columns", 10.0);
     if (!isfinite(value)) value = 10.0;
     return (NSInteger)fmin(fmax(round(value), 7.0), 11.0);
+}
+
+static double SDHeight(void) {
+    double value = DTPrefDouble(sTweakID, @"heightPoints", 800.0);
+    if (!isfinite(value)) value = 800.0;
+    return fmin(fmax(round(value / 40.0) * 40.0, 520.0), 1200.0);
 }
 
 static double SDReadDouble(const SDGridBehavior *behavior, size_t offset) {
@@ -54,6 +61,13 @@ static SDGridBehavior SDGridBrowse(void) {
     double width = minimum + (columns - 7.0) * 108.0;
     SDWriteDouble(&behavior, 0, width);
     SDWriteDouble(&behavior, 0x30, width);
+    if (SDReadDouble(&behavior, 0x08) == 520.0 &&
+        DTPrefBool(sTweakID, @"customHeight", YES)) {
+        double height = SDHeight();
+        SDWriteDouble(&behavior, 0x08, height);
+        if (!atomic_exchange(&sHeightLogged, true))
+            DHLog(@"Spotlight grid minimum height 520 -> %.0f", height);
+    }
     if (!atomic_exchange(&sLogged, true)) DHLog(@"Spotlight grid width %.0f -> %.0f (%.0f target columns)", minimum, width, columns);
     return behavior;
 }

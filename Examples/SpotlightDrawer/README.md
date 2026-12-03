@@ -1,8 +1,9 @@
 # Spotlight Drawer
 
 Experimental macOS 27.2.1 (26B131) tweak for Spotlight's Apps drawer. The
-default setting widens the drawer and lays out the main app list in ten columns
-instead of seven. It changes Spotlight's own `gridBrowse` sizing policy in
+default setting widens the drawer, lays out the main app list in ten columns
+instead of seven, and raises the Apps grid minimum height from 520 to 800 points.
+It changes Spotlight's own `gridBrowse` sizing policy in
 `SpotlightUIShared`, the column count passed to `SPUISAppBrowseSectionBuilder`,
 and the maximum predicted app count requested through `ATXAppDirectoryClient`.
 Ordinary Spotlight search retains its original sizing policy.
@@ -12,7 +13,11 @@ It can still show fewer icons if the prediction service returns fewer distinct
 apps. In the disposable VM, the main app list displayed ten columns, and the
 prediction service returned ten app identities for the recommended row.
 
-The sizing hook uses a private Swift ABI. Both hooks are limited to build
+The height slider accepts 520–1200 points in 40-point steps. Spotlight may
+constrain the resulting window to the available screen height. Turn off
+Custom height to restore Apple's original height policy.
+
+The sizing hook uses a private Swift ABI. All hooks are limited to build
 `26B131`; the sizing hook also checks the original 844-point values. A macOS
 update requires rechecking the private layouts and selectors. The setting takes
 effect when Spotlight relaunches.
