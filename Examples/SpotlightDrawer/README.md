@@ -13,6 +13,12 @@ It can still show fewer icons if the prediction service returns fewer distinct
 apps. In the disposable VM, the main app list displayed ten columns, and the
 prediction service returned ten app identities for the recommended row.
 
+The column slider requests 5–16 columns. Spotlight fits the request to the
+display containing its window (or the pointer before the window exists),
+leaving at least 48 points at each side. The grid, app sections, and
+recommendation request use the same effective column count. Moving Spotlight
+to a different display may change that count the next time the drawer opens.
+
 The height slider accepts 520–1200 points in 40-point steps. Spotlight may
 constrain the resulting window to the available screen height. Turn off
 Custom height to restore Apple's original height policy.

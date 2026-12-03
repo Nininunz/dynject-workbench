@@ -24,12 +24,35 @@ static atomic_bool sColumnLogged;
 static atomic_bool sPredictionLogged;
 static atomic_bool sSuggestionsLogged;
 static atomic_bool sHeightLogged;
+static atomic_int sEffectiveColumns;
 static NSString *const sTweakID = @"local.dynject.spotlightdrawer";
 
-static NSInteger SDColumns(void) {
+static NSInteger SDRequestedColumns(void) {
     double value = DTPrefDouble(sTweakID, @"columns", 10.0);
     if (!isfinite(value)) value = 10.0;
-    return (NSInteger)fmin(fmax(round(value), 7.0), 11.0);
+    return (NSInteger)fmin(fmax(round(value), 5.0), 16.0);
+}
+
+static NSInteger SDColumns(void) {
+    NSInteger effective = atomic_load(&sEffectiveColumns);
+    return effective >= 5 ? effective : SDRequestedColumns();
+}
+
+// gridBrowse is requested on Spotlight's UI thread. Cache its screen-fit result
+// for the app-directory callback, which can arrive on a background thread.
+static NSInteger SDScreenColumnLimit(void) {
+    NSScreen *screen = NSApp.keyWindow.screen;
+    if (!screen) {
+        NSPoint pointer = [NSEvent mouseLocation];
+        for (NSScreen *candidate in NSScreen.screens) {
+            if (NSPointInRect(pointer, candidate.frame)) { screen = candidate; break; }
+        }
+    }
+    if (!screen) screen = NSScreen.mainScreen;
+    double available = screen.visibleFrame.size.width - 96.0;
+    if (!isfinite(available) || available <= 0) return 7;
+    NSInteger limit = 7 + (NSInteger)floor((available - 844.0) / 108.0);
+    return MAX(5, MIN(16, limit));
 }
 
 static double SDHeight(void) {
@@ -57,7 +80,9 @@ static SDGridBehavior SDGridBrowse(void) {
     double preferred = SDReadDouble(&behavior, 0x30);
     if (minimum != 844.0 || preferred != 844.0) return behavior;
 
-    double columns = SDColumns();
+    NSInteger requested = SDRequestedColumns();
+    NSInteger columns = MIN(requested, SDScreenColumnLimit());
+    atomic_store(&sEffectiveColumns, (int)columns);
     double width = minimum + (columns - 7.0) * 108.0;
     SDWriteDouble(&behavior, 0, width);
     SDWriteDouble(&behavior, 0x30, width);
@@ -68,7 +93,9 @@ static SDGridBehavior SDGridBrowse(void) {
         if (!atomic_exchange(&sHeightLogged, true))
             DHLog(@"Spotlight grid minimum height 520 -> %.0f", height);
     }
-    if (!atomic_exchange(&sLogged, true)) DHLog(@"Spotlight grid width %.0f -> %.0f (%.0f target columns)", minimum, width, columns);
+    if (!atomic_exchange(&sLogged, true))
+        DHLog(@"Spotlight grid width %.0f -> %.0f (%ld requested, %ld fitted columns)",
+              minimum, width, (long)requested, (long)columns);
     return behavior;
 }
 

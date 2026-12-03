@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- Spotlight Drawer 0.1.3 accepts 5–16 requested columns and fits the drawer
+  to the active display. The app grid and recommendation request share the
+  fitted count.
+
 
 0.1.27 (2026-12-02)
 -------------------
