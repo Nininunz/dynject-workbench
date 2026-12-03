@@ -61,7 +61,7 @@ A property list with a dictionary at the top level. See [`Examples/ExampleTweak.
 
 | Key | Applies to | Meaning |
 | --- | --- | --- |
-| `type` | all | `switch`, `slider`, `number`, `color`, `choice`, `text`, `appList` |
+| `type` | all | `switch`, `slider`, `number`, `color`, `choice`, `text`, `appList`, `button` |
 | `key` | all | Setting name; unique within the manifest. |
 | `title`, `footer` | all | Label and help text. |
 | `default` | all | Default value. Must fit the type; Workbench publishes it so the tweak sees it too. |
@@ -74,7 +74,9 @@ A property list with a dictionary at the top level. See [`Examples/ExampleTweak.
 | `placeholder` | text | Placeholder text. |
 
 Value types: `switch` → boolean; `slider`/`number` → number; `color` → `"#RRGGBB"`, `"#RRGGBBAA"` or `"auto"`;
-`choice` → one option's value; `text` → string; `appList` → array of bundle IDs.
+`choice` → one option's value; `text` → string; `appList` → array of bundle IDs;
+`button` → the time of the last press (seconds since 1970, 0 if never). A tweak acts on a
+press by watching for a value newer than the last one it handled (`DTPrefObserve`).
 
 Invalid items are skipped and reported. The rest of the manifest still loads.
 

@@ -63,6 +63,9 @@ public struct TweakManifest: Identifiable, Sendable {
 public struct TweakItem: Identifiable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
         case `switch`, slider, number, color, choice, text, appList
+        /// A push button. Pressing it stores the time (seconds since 1970) under its key, so the tweak sees a
+        /// settings change (DTPrefObserve) and acts when the value is newer than the last one it handled.
+        case button
     }
 
     public struct Option: Sendable, Equatable {
@@ -105,6 +108,7 @@ public struct TweakItem: Identifiable, Sendable {
         case (.choice, _):
             return options.contains { $0.value == value } ? value : nil
         case (.text, .string): return value
+        case (.button, .number(let n)): return n.isFinite && n >= 0 ? value : nil
         case (.appList, .list(let ids)):
             var seen = Set<String>()
             return .list(ids.filter { !$0.isEmpty && seen.insert($0).inserted })
@@ -311,6 +315,7 @@ public enum TweakManifestParser {
         case .choice: fallback = options[0].value
         case .text: fallback = .string("")
         case .appList: fallback = .list([])
+        case .button: fallback = .number(0)
         }
         if let rawDefault = raw["default"] {
             if let v = PrefValue(plist: rawDefault), let n = item.normalized(v) {

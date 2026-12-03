@@ -17,6 +17,9 @@ unreleased
   (`--system`, or name it with `--only`).
 - enabling a tweak for an app launchd runs under its own label (Siri AI) adds
   `allow:<label>` itself, and keeps tweaks that are on by default out of it.
+- tweak settings can have a `button` item: a press stores the time under its
+  key, and the tweak acts on a value newer than the last one it handled.
+  SettingsLoader 0.1.4 draws it in System Settings.
 
 
 0.1.27 (2026-12-02)

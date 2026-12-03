@@ -133,6 +133,11 @@
 					<key>key</key><string>exclude</string>
 					<key>title</key><string>Never style these apps</string>
 				</dict>
+				<dict>
+					<key>type</key><string>button</string>
+					<key>key</key><string>restyle</string>
+					<key>title</key><string>Restyle Open Windows</string>
+				</dict>
 			</array>
 		</dict>
 	</array>

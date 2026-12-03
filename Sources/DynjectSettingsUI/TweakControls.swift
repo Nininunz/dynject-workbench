@@ -80,6 +80,8 @@ public struct TweakControl: View {
                 TextField(item.placeholder ?? "", text: Binding(get: { value.string ?? "" }, set: { value = .string($0) }))
                     .frame(maxWidth: 260)
             }
+        case .button:
+            Button(item.title) { value = .number(Date().timeIntervalSince1970.rounded()) }
         case .appList:
             AppListEditor(title: item.title, ids: Binding(get: { value.list ?? [] }, set: { value = .list($0) }), apps: apps)
         }
