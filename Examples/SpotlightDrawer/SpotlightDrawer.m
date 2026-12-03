@@ -40,7 +40,7 @@ static NSInteger SDColumns(void) {
 
 // gridBrowse is requested on Spotlight's UI thread. Cache its screen-fit result
 // for the app-directory callback, which can arrive on a background thread.
-static NSInteger SDScreenColumnLimit(void) {
+static NSScreen *SDTargetScreen(void) {
     NSScreen *screen = NSApp.keyWindow.screen;
     if (!screen) {
         NSPoint pointer = [NSEvent mouseLocation];
@@ -48,7 +48,11 @@ static NSInteger SDScreenColumnLimit(void) {
             if (NSPointInRect(pointer, candidate.frame)) { screen = candidate; break; }
         }
     }
-    if (!screen) screen = NSScreen.mainScreen;
+    return screen ?: NSScreen.mainScreen;
+}
+
+static NSInteger SDScreenColumnLimit(void) {
+    NSScreen *screen = SDTargetScreen();
     double available = screen.visibleFrame.size.width - 96.0;
     if (!isfinite(available) || available <= 0) return 7;
     NSInteger limit = 7 + (NSInteger)floor((available - 844.0) / 108.0);
@@ -58,7 +62,13 @@ static NSInteger SDScreenColumnLimit(void) {
 static double SDHeight(void) {
     double value = DTPrefDouble(sTweakID, @"heightPoints", 800.0);
     if (!isfinite(value)) value = 800.0;
-    return fmin(fmax(round(value / 40.0) * 40.0, 520.0), 1200.0);
+    double requested = fmin(fmax(round(value / 40.0) * 40.0, 520.0), 1200.0);
+    double visibleHeight = SDTargetScreen().visibleFrame.size.height;
+    if (!isfinite(visibleHeight) || visibleHeight <= 0) return requested;
+    // The Spotlight window adds its search field and padding around the grid.
+    // Leave that room, plus a margin, so larger values stay on screen.
+    double limit = floor((visibleHeight - 96.0) / 40.0) * 40.0;
+    return fmin(requested, fmax(520.0, limit));
 }
 
 static double SDReadDouble(const SDGridBehavior *behavior, size_t offset) {
@@ -87,11 +97,13 @@ static SDGridBehavior SDGridBrowse(void) {
     SDWriteDouble(&behavior, 0, width);
     SDWriteDouble(&behavior, 0x30, width);
     if (SDReadDouble(&behavior, 0x08) == 520.0 &&
+        SDReadDouble(&behavior, 0x38) == 5000.0 &&
         DTPrefBool(sTweakID, @"customHeight", YES)) {
         double height = SDHeight();
         SDWriteDouble(&behavior, 0x08, height);
+        SDWriteDouble(&behavior, 0x38, height);
         if (!atomic_exchange(&sHeightLogged, true))
-            DHLog(@"Spotlight grid minimum height 520 -> %.0f", height);
+            DHLog(@"Spotlight grid minimum height 520 and preferred height 5000 -> %.0f", height);
     }
     if (!atomic_exchange(&sLogged, true))
         DHLog(@"Spotlight grid width %.0f -> %.0f (%ld requested, %ld fitted columns)",
