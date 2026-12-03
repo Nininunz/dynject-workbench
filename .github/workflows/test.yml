@@ -1,10 +1,13 @@
 # scripts/test-all.sh on every push to main and every pull request. the e2e scripts and the ui smoke test
 # (test-all --all) need a real desktop session and permissions, so they stay local.
+# a push that only changes the update feed (updates/) is skipped: activating a release's feed changes no code,
+# and the release commit before it has already run the suite.
 name: test
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['updates/**']
   pull_request:
   workflow_dispatch:
 
