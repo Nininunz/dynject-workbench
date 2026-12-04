@@ -424,6 +424,9 @@ struct SmokeTest {
                   + " refusals=\(plan?.items.flatMap { $0.plan.compatibility.refusals.map(\.message) } ?? [])")
         let sheet = await wait { await AXSelf.exists("batch-confirm") }
         _ = check("batch review sheet", sheet, "")
+        let reachShown = await AXSelf.exists("batch-reach")
+        let reachPlanned = model.batchReview?.plan?.items.allSatisfy { $0.plan.reach.lines.count >= 2 } == true
+        _ = check("the review says what a tweak can reach", reachShown && reachPlanned, "shown=\(reachShown) planned=\(reachPlanned)")
         await settle()
         snapshot("update-all")
         // cacheDisplay can't render a sheet's backing, so there is no snapshot of it. DW_SMOKE_HOLD keeps it open

@@ -373,6 +373,8 @@ public struct TweakInstallPlan: Sendable {
     /// Installing from a package: its file, and the review's package section (docs/packages.md).
     public var package: TweakPackageInfo?
     public var packageLines: [String] = []
+    /// What the tweak inherits from the apps it runs in, in plain words (TweakReach.swift).
+    public var reach = TweakReach()
 
     public var restartsDaemon: Bool { configNew != nil }
     public var needsPrivilegedStep: Bool { dylibAction != .unchanged || configNew != nil }
@@ -567,6 +569,12 @@ public enum TweakInstaller {
             manifestDestination: destination, manifestCurrent: manifestCurrent, manifestAction: manifestAction,
             manifestsReplaced: replaced, warnings: warnings, notes: notes)
         plan.compatibility = compatibility
+        // Every listed app the finished config loads it in: the ones picked here and the ones an earlier install or
+        // a hand-written rule already enabled.
+        let after = EffectiveConfig(document: doc)
+        plan.reach = TweakReach.describe(targets.filter {
+            PolicyEvaluator.evaluate(app: $0.app, service: $0.service, config: after, fileExists: exists).isInjected(installPath)
+        }.map(\.app))
         plan.approvalSHA256 = approval
         plan.approvalPrevious = EffectiveConfig(document: original).approvals[installPath]
         // The signature (docs/install-approval.md, "Approval prompt"): a different signer than the installed build's
