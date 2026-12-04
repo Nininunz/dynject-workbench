@@ -201,7 +201,13 @@ struct DaemonView: View {
         GroupBox("Status") {
             VStack(alignment: .leading, spacing: 8) {
                 if d.processes.isEmpty {
-                    Label("No dynjectd process is running. Nothing is being injected.", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                    let why = model.daemonAbsence ?? .unknown
+                    Label(why == .unknown ? "No dynjectd process is running. Nothing is being injected."
+                                          : "\(why.summary). \(why.detail)",
+                          systemImage: why.isFailure ? "xmark.octagon.fill" : "pause.circle.fill")
+                        .foregroundStyle(why.isFailure ? Color.red : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("daemon-absence")
                 }
                 if d.isDuplicated {
                     Label("\(d.processes.count) dynjectd processes are running. Each one intercepts launches independently with the config it started with, so an older one can keep injecting into apps you removed. Restart Dynject to stop all of them and start one.",

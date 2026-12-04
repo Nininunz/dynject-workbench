@@ -107,6 +107,10 @@ final class WorkbenchModel {
     // MARK: Runtime
     private(set) var log: DynjectLogSnapshot?
     private(set) var daemon: DaemonStatus?
+    /// Why no dynjectd is running; nil while one is, or before the first check.
+    private(set) var daemonAbsence: DaemonAbsenceReason?
+    @ObservationIgnored private var daemonWatchTimer: Timer?
+    @ObservationIgnored private var daemonWatchObserver: NSObjectProtocol?
     private(set) var errorLogTail = ""
     private(set) var runningPIDs: [String: [Int32]] = [:]
     private(set) var loaded: [String: Set<String>] = [:]
@@ -260,6 +264,7 @@ final class WorkbenchModel {
         engineUpdates.refresh()
         scanApps()
         refreshRuntime()
+        watchDaemon()
         safeMode.start()
         bridge.start()
         refreshInstalledAgentsAfterUpdate()
@@ -361,6 +366,7 @@ final class WorkbenchModel {
         }
         let apps = self.apps
         let dylibs = Array(Set(workingConfig.dylibPaths + diskConfig.dylibPaths))
+        let configuredDylibs = diskConfig.dylibPaths.count
         let env = self.env
         Task.detached(priority: .userInitiated) {
             var running: [String: [Int32]] = [:]
@@ -381,6 +387,8 @@ final class WorkbenchModel {
             let snapshot = logText.map(DynjectLogParser.parse)
             let status = DaemonInspector.status(configPath: env.configPath)
             let errTail = DynjectLogParser.readTail(path: env.errorLogPath, maxBytes: 4000) ?? ""
+            let absence = Self.absence(status: status, env: env, configuredDylibs: configuredDylibs,
+                                       logTail: logText ?? "", errorLogTail: errTail)
             let (runningResult, loadedResult, inspectedResult) = (running, loaded, inspected)
             await MainActor.run {
                 self.runningPIDs = runningResult
@@ -388,10 +396,66 @@ final class WorkbenchModel {
                 self.inspected = inspectedResult
                 self.log = snapshot
                 self.daemon = status
+                self.daemonAbsence = absence
                 self.errorLogTail = errTail
                 self.runtimeCheckedAt = Date()
                 self.isRefreshingRuntime = false
                 self.resolveServices()
+            }
+        }
+    }
+
+    /// Where macOS keeps crash reports. A fixture or test environment gets a folder next to its log,
+    /// so it never reads this Mac's reports.
+    nonisolated static func reportsDirectory(for env: AppEnvironment) -> String {
+        env.logPath == AppEnvironment.liveLogPath
+            ? DaemonAbsence.liveReportsDirectory
+            : (env.logPath as NSString).deletingLastPathComponent + "/DiagnosticReports"
+    }
+
+    nonisolated static func absence(status: DaemonStatus, env: AppEnvironment, configuredDylibs: Int,
+                                    logTail: String, errorLogTail: String) -> DaemonAbsenceReason? {
+        guard status.processes.isEmpty else { return nil }
+        let logModified = (try? FileManager.default.attributesOfItem(atPath: env.logPath))?[.modificationDate] as? Date
+        return DaemonAbsence.reason(configuredDylibs: configuredDylibs, logTail: logTail, logModified: logModified,
+                                    errorLogTail: errorLogTail,
+                                    newestReport: DaemonAbsence.newestReport(in: reportsDirectory(for: env)))
+    }
+
+    /// Only whether dynjectd is running and, if not, why. The full `refreshRuntime` also inspects
+    /// every running app, which is too much to repeat on a timer.
+    func refreshDaemonStatus() {
+        let env = self.env
+        let configuredDylibs = diskConfig.dylibPaths.count
+        Task.detached(priority: .utility) {
+            let status = DaemonInspector.status(configPath: env.configPath)
+            let absence = status.processes.isEmpty
+                ? Self.absence(status: status, env: env, configuredDylibs: configuredDylibs,
+                               logTail: DynjectLogParser.readTail(path: env.logPath, maxBytes: 64_000) ?? "",
+                               errorLogTail: DynjectLogParser.readTail(path: env.errorLogPath, maxBytes: 4000) ?? "")
+                : nil
+            await MainActor.run {
+                // A full refresh that is under way reports the same things and more.
+                guard !self.isRefreshingRuntime else { return }
+                self.daemon = status
+                self.daemonAbsence = absence
+            }
+        }
+    }
+
+    /// Rechecks the daemon when the app comes to the front, and once a minute while it is in front.
+    /// Workbench doesn't watch in the background: a daemon that stops while the app is hidden is
+    /// noticed the next time the app is used.
+    private func watchDaemon() {
+        guard daemonWatchObserver == nil else { return }
+        daemonWatchObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshDaemonStatus() }
+        }
+        daemonWatchTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard NSApplication.shared.isActive else { return }
+                self?.refreshDaemonStatus()
             }
         }
     }
@@ -465,7 +529,9 @@ final class WorkbenchModel {
         }
         if let d = daemon, d.needsRestart || statuses.contains(where: { $0.1.pending }) {
             if d.processes.isEmpty {
-                steps.append("dynjectd is not running. Restart Dynject, or nothing gets injected.")
+                steps.append(daemonAbsence == .nothingToInject
+                             ? "dynjectd is not running because the config lists no dylib. It starts at the restart after you save one."
+                             : "dynjectd is not running. Restart Dynject, or nothing gets injected.")
             } else if d.isDuplicated {
                 steps.append("Restart Dynject: \(d.processes.count) dynjectd processes are running, each with the config it started with.")
             } else {

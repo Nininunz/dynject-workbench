@@ -397,6 +397,22 @@ public enum Doctor {
         return DoctorReport(checks: checks)
     }
 
+    /// Why no dynjectd is running. A context that isn't the live engine looks for crash reports
+    /// next to its own log, never in this Mac's.
+    static func absence(_ c: DoctorContext, logText: String) -> DaemonAbsenceReason {
+        let fm = FileManager.default
+        let config = fm.contents(atPath: c.configPath).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let dylibs = config.split(whereSeparator: \.isNewline)
+            .filter { $0.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("dylib:") }.count
+        let reports = c.engineRoot == "/opt/dynject" ? DaemonAbsence.liveReportsDirectory
+                                                     : c.engineRoot + "/log/DiagnosticReports"
+        return DaemonAbsence.reason(
+            configuredDylibs: dylibs, logTail: logText,
+            logModified: (try? fm.attributesOfItem(atPath: c.logPath))?[.modificationDate] as? Date,
+            errorLogTail: DynjectLogParser.readTail(path: c.errorLogPath, maxBytes: 4096) ?? "",
+            newestReport: DaemonAbsence.newestReport(in: reports))
+    }
+
     static func clock(_ d: Date?) -> String {
         guard let d else { return "?" }
         let f = DateFormatter()
@@ -444,9 +460,16 @@ public enum Doctor {
         }
         switch daemon.processes.count {
         case 0:
-            s.problem("dynjectd running", "dynjectd isn't running: nothing is injected"
-                      + (lastStartFailedOnAmfid ? " (the last start failed: amfid not found; launchd stops the idle amfid)" : ""),
-                      fix: amfidHint)
+            let why = Self.absence(c, logText: logText ?? "")
+            if why == .nothingToInject {
+                s.warn("dynjectd running", "dynjectd isn't running: the config lists no dylib, so it exits at start",
+                       fix: "install a tweak; dynjectd starts at the restart that follows")
+            } else {
+                let said = lastStartFailedOnAmfid
+                    ? " (the last start failed: amfid not found; launchd stops the idle amfid)"
+                    : (why == .unknown ? "" : " (\(why.summary.lowercased()): \(why.detail))")
+                s.problem("dynjectd running", "dynjectd isn't running: nothing is injected" + said, fix: amfidHint)
+            }
         case 1:
             let p = daemon.processes[0]
             if daemon.staleProcesses.isEmpty {
