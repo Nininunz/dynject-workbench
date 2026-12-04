@@ -450,8 +450,15 @@ public enum TweakInstaller {
     /// Plans an install. `bundleIDs` are the apps to enable the tweak for; `targets` are every installed app with
     /// its service name (used to keep the config edit specific to those apps).
     /// `signer` reads a file's code signature (codesign; tests pass their own).
+    ///
+    /// A batch (TweakBatchInstaller) plans its members one after another against one growing config: `configBase`
+    /// is the config text the members before this one leave, and `configNew` is then this member's edit on top of
+    /// it (`configOriginal` stays what is on disk). `plannedManifests` are the other members' new manifests: they
+    /// stand in for the installed versions of those tweaks when `depends` is checked, while this tweak is still
+    /// compared with its own installed version.
     public static func plan(source: TweakSource, enableFor bundleIDs: [String], targets: [InjectionTarget],
                             locations: TweakLocations, options: TweakInstallOptions = .init(),
+                            configBase: String? = nil, plannedManifests: [TweakManifest] = [],
                             signer: (String) -> CodeSigner = CodeSigner.of(fileAt:)) throws -> TweakInstallPlan {
         let fm = FileManager.default
         let manifest = source.manifest
@@ -477,7 +484,7 @@ public enum TweakInstaller {
         guard let configData = fm.contents(atPath: locations.configPath) else {
             throw TweakInstallError.refused("Can't read \(locations.configPath).")
         }
-        let original = ConfigDocument(text: String(decoding: configData, as: UTF8.self))
+        let original = ConfigDocument(text: configBase ?? String(decoding: configData, as: UTF8.self))
         var doc = original
         let exists: (String) -> Bool = { $0 == installPath || fm.fileExists(atPath: locations.filePath(forDylib: $0)) }
         let declares = EffectiveConfig(document: doc).dylib(path: installPath) == nil
@@ -500,10 +507,10 @@ public enum TweakInstaller {
                 throw TweakInstallError.refused("Can't enable it for \(target.app.displayName): \(error.localizedDescription)")
             }
         }
-        let others = ConfigEditor.affectedApps(from: original, to: doc, targets: targets, fileExists: exists)
+        let reached = ConfigEditor.affectedApps(from: original, to: doc, targets: targets, fileExists: exists)
             .filter { !wanted.contains($0.app.bundleID) }
-        let accepted = others.filter { options.alsoAffecting.contains($0.app.bundleID) }
-        let unaccepted = others.filter { !options.alsoAffecting.contains($0.app.bundleID) }
+        let accepted = reached.filter { options.alsoAffecting.contains($0.app.bundleID) }
+        let unaccepted = reached.filter { !options.alsoAffecting.contains($0.app.bundleID) }
         if !unaccepted.isEmpty {
             throw TweakInstallError.refused("""
             This config edit would also change what loads in \(unaccepted.map { "\($0.app.displayName) (\($0.app.bundleID))" }.joined(separator: ", ")): \
@@ -543,8 +550,12 @@ public enum TweakInstaller {
             }
         }
 
+        // evaluate() finds this tweak's old version and its dependencies in the same list, so in a batch the list
+        // is a hybrid: this tweak as installed, the other members as they will be.
+        let others = plannedManifests.filter { $0.id != manifest.id }
+        let onDisk = TweakManifestLoader.load(directories: locations.manifestSearchDirectories).manifests
         let compatibility = TweakInstallCheck.evaluate(
-            manifest, installed: TweakManifestLoader.load(directories: locations.manifestSearchDirectories).manifests,
+            manifest, installed: onDisk.filter { m in !others.contains { $0.id == m.id } } + others,
             dylibChanged: dylibAction != .unchanged, options: options)
         warnings += compatibility.warnings
         var plan = TweakInstallPlan(
@@ -676,10 +687,17 @@ public enum TweakInstaller {
             throw TweakInstallError.installedButNotRestarted(error.localizedDescription)
         }
 
+        return finish(plan, outcome: outcome, backups: writer.backups, registrar: registrar)
+    }
+
+    /// The user-level work after the privileged step: manifest, origin file, debug symbols, extensions. Each can
+    /// fail without undoing the install; what failed is in `problems`.
+    static func finish(_ plan: TweakInstallPlan, outcome: BatchOutcome?, backups: BackupStore,
+                       registrar: ExtensionRegistrar? = nil) -> TweakInstallResult {
         var problems: [String] = []
         var written = false
         do {
-            written = try writeManifest(plan, backups: writer.backups)
+            written = try writeManifest(plan, backups: backups)
         } catch {
             problems.append("The manifest wasn't copied to \(plan.manifestDestination): \(error.localizedDescription)")
         }
