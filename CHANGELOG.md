@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.29 (2026-12-03)
+-------------------
+
 - the default catalog's index is signed. Workbench and `dw repo check` fetch `index.json.sig` beside it and
   keep the index only if the first-party release key signed those bytes, the statement hasn't expired, and
   it isn't older than the one already saved (a sequence number that only goes up). a signed catalog reads
@@ -19,6 +23,7 @@ unreleased
   `dylib-override:…:deny:<label>` lines its install added for an app launchd starts under a label of its own
   (siri ai as com.apple.campo), when no other app's injection depends on them. `--keep-rules` keeps them.
 - the ui smoke test rebuilds an app that is older than its sources instead of testing the old one.
+- bundled SettingsLoader is 0.1.5: its build script changed, the tweak didn't.
 - `dw repo install <identifier> [--version X] [--from <index-url>]` installs a
   package from a saved repository index through the normal review: the highest
   listed version, or the one named. an older version than the installed one
