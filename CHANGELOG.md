@@ -7,6 +7,12 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- an engine with the build gate starts nothing on a macOS build it was not tested on. Workbench now
+  says so ("paused: macOS changed", with both build names) in the sidebar, on the Daemon page and in
+  `dw doctor`, instead of "did not start". the Daemon page has "Run on Build … Anyway…": after a
+  warning it writes the engine's allow file for that one build, with one administrator prompt, and
+  restarts. the next macOS update pauses the engine again. engines up to 0.1.0-alpha.2 have no gate.
+
 - the install review and `dw tweak install` now say what a tweak inherits: it runs inside the apps it is
   enabled for and can do whatever they can. they name the apps Workbench knows will load it, including
   ones an earlier install or a config rule already enabled, and add a line for a browser, mail app,

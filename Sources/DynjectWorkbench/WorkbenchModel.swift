@@ -636,6 +636,32 @@ final class WorkbenchModel {
         }
     }
 
+    /// Writes the engine's allow file for one macOS build and restarts (the Daemon page asks first).
+    func allowBuild(_ build: String) {
+        guard !isWriting, let data = BuildAllowance.content(build: build) else { return }
+        isWriting = true
+        let path = BuildAllowance.path(configPath: env.configPath)
+        let writer = self.writer, restarter = self.restarter
+        Task.detached(priority: .userInitiated) {
+            let result = Result {
+                try writer.write(data, to: path, expectedCurrent: FileManager.default.contents(atPath: path),
+                                 category: "allow-build", restartWith: restarter)
+            }
+            await MainActor.run {
+                self.isWriting = false
+                switch result {
+                case .success:
+                    self.banner = Banner(kind: .success, title: "Dynject allowed on build \(build)",
+                                         detail: "Wrote \(path) and restarted. It covers this build only; delete the file to undo it.")
+                case let .failure(error):
+                    self.banner = Banner(kind: error as? WriteError == .cancelled ? .info : .error,
+                                         title: "Build not allowed", detail: error.localizedDescription)
+                }
+                self.refreshRuntime()
+            }
+        }
+    }
+
     func restartDaemon() {
         guard !isWriting else { return }
         isWriting = true

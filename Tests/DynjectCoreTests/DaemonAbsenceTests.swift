@@ -96,6 +96,42 @@ final class DaemonAbsenceTests: XCTestCase {
         XCTAssertEqual(reason(log: "", errors: ""), .unknown)
     }
 
+    /// Lines from the test VM (engine results 20261204-172006).
+    func testTheBuildGatePause() {
+        let paused = "[dynject_loader 15:21:26] dynject_loader: PAUSED macOS build 26B131 is not the build this engine was tested on (26A000); no allow file. nothing was patched and nothing is injected. to run on this build anyway, put its name alone in /opt/dynject/etc/allow-build (root-owned)"
+        let log = running + "\n[dynjectd 03:06:00] dynjectd: stopping on signal 15\n[dynject_loader 15:21:26] dynject_loader: dynject_loader\n" + paused
+        // An old crash report does not outrank the loader's own word in the last run.
+        let stale = DaemonCrashReport(when: Date(), namespace: "SIGNAL", indicator: "Segmentation fault: 11")
+        let why = DaemonAbsence.reason(configuredDylibs: 1, logTail: log, logModified: Date(), errorLogTail: "", newestReport: stale)
+        XCTAssertEqual(why, .pausedForBuild(running: "26B131", tested: "26A000", why: "no allow file"))
+        XCTAssertFalse(why.isFailure)
+        XCTAssertEqual(why.summary, "Paused: macOS changed")
+        XCTAssertTrue(why.detail.contains("26B131") && why.detail.contains("26A000"))
+        XCTAssertFalse(why.detail.contains("allow file exists"))
+
+        let refused = paused.replacingOccurrences(of: "; no allow file.", with: "; file or directory is not owner-controlled.")
+        let second = DaemonAbsence.reason(configuredDylibs: 1, logTail: "[dynject_loader 15:22:06] dynject_loader: dynject_loader\n" + refused,
+                                          logModified: nil, errorLogTail: "", newestReport: nil)
+        XCTAssertEqual(second, .pausedForBuild(running: "26B131", tested: "26A000", why: "file or directory is not owner-controlled"))
+        XCTAssertTrue(second.detail.contains("An allow file exists but was not accepted: file or directory is not owner-controlled."))
+
+        // A pause in an earlier run does not describe a later run that started.
+        let later = paused + "\n" + running + "\n[dynjectd 03:06:00] dynjectd: stopping on signal 15"
+        XCTAssertEqual(DaemonAbsence.reason(configuredDylibs: 1, logTail: later, logModified: nil, errorLogTail: "", newestReport: nil),
+                       .stoppedOnRequest(signal: 15))
+        // A line that is not the loader's shape is not believed.
+        XCTAssertNil(DaemonAbsence.parsePaused("dynject_loader: PAUSED macOS build ../x is not the build this engine was tested on (26A000); x. nothing was patched"))
+        XCTAssertNil(DaemonAbsence.parsePaused("dynject_loader: PAUSED macOS build 26B131 for some other reason"))
+    }
+
+    func testTheAllowFileIsOneBuildNameBesideTheConfig() {
+        XCTAssertEqual(BuildAllowance.path(configPath: "/opt/dynject/etc/dynjectd.conf"), "/opt/dynject/etc/allow-build")
+        XCTAssertEqual(BuildAllowance.content(build: "26C5027f"), Data("26C5027f\n".utf8))
+        for bad in ["", "26C5 ", "26C5\n26D1", "*", "../x", String(repeating: "1", count: 32)] {
+            XCTAssertNil(BuildAllowance.content(build: bad), bad)
+        }
+    }
+
     func testTheNewestReportInADirectoryIsUsed() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dw-absence-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

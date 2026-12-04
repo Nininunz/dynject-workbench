@@ -12,6 +12,9 @@ public enum DaemonAbsenceReason: Equatable, Sendable {
     case stoppedBySystem(when: Date?)
     /// A crash report exists that is not the case above.
     case crashed(when: Date?, what: String)
+    /// The loader refused to start on a macOS build it was not tested on (the engine's build gate).
+    /// `why` is the loader's own words about the allow file ("no allow file", or what is wrong with it).
+    case pausedForBuild(running: String, tested: String, why: String)
     /// The loader or the daemon said why it did not start.
     case failedToStart(message: String)
     case unknown
@@ -23,6 +26,7 @@ public enum DaemonAbsenceReason: Equatable, Sendable {
         case .stoppedOnRequest: return "Stopped on request"
         case .stoppedBySystem: return "Stopped by macOS"
         case .crashed: return "Crashed"
+        case .pausedForBuild: return "Paused: macOS changed"
         case .failedToStart: return "Did not start"
         case .unknown: return "Not running"
         }
@@ -43,6 +47,12 @@ public enum DaemonAbsenceReason: Equatable, Sendable {
         case .crashed(let when, let what):
             return "dynjectd crashed\(Self.at(when))\(what.isEmpty ? "" : " (\(what))"). "
                 + "Apps launch normally without tweaks until Dynject is restarted."
+        case .pausedForBuild(let running, let tested, let why):
+            let file = why == "no allow file" ? "" : " An allow file exists but was not accepted: \(why)."
+            return "macOS is now build \(running), and this engine was tested on \(tested), so it started nothing: "
+                + "the code-signing daemon is not patched and apps launch normally without tweaks.\(file) "
+                + "Install an engine release for this build when there is one. Running this engine here anyway is "
+                + "possible, at your own risk, for this build only."
         case .failedToStart(let message):
             return "The last start failed: \(message)"
         case .unknown:
@@ -54,7 +64,7 @@ public enum DaemonAbsenceReason: Equatable, Sendable {
     /// Whether this is a state the user chose or caused by an empty config, not a failure.
     public var isFailure: Bool {
         switch self {
-        case .nothingToInject, .stoppedOnRequest: return false
+        case .nothingToInject, .stoppedOnRequest, .pausedForBuild: return false
         default: return true
         }
     }
@@ -100,6 +110,11 @@ public enum DaemonAbsence {
         let run = lastRun.map { Array(lines[$0...]) } ?? lines
         let daemonStarted = run.contains { $0.hasSuffix("dynjectd: starting") }
 
+        // The build gate: the loader's last word in this run, before it looked at anything else.
+        if !daemonStarted, let line = run.last(where: { $0.contains("dynject_loader: PAUSED macOS build ") }),
+           let paused = parsePaused(line) {
+            return paused
+        }
         if daemonStarted, let stop = run.last(where: { $0.contains("dynjectd: stopping on signal ") }),
            let signal = stop.components(separatedBy: "stopping on signal ").last?
             .prefix(while: \.isNumber), let number = Int(signal) {
@@ -119,6 +134,21 @@ public enum DaemonAbsence {
             }
         }
         return .unknown
+    }
+
+    /// "… PAUSED macOS build X is not the build this engine was tested on (Y); <why>. nothing was patched …"
+    static func parsePaused(_ line: String) -> DaemonAbsenceReason? {
+        guard let start = line.range(of: "PAUSED macOS build ") else { return nil }
+        let rest = line[start.upperBound...]
+        let running = String(rest.prefix { $0.isLetter || $0.isNumber })
+        guard let open = rest.range(of: "tested on ("), let close = rest[open.upperBound...].firstIndex(of: ")") else { return nil }
+        let tested = String(rest[open.upperBound..<close])
+        var why = ""
+        if let semi = rest[close...].range(of: "; "), let end = rest[semi.upperBound...].range(of: ". nothing was patched") {
+            why = String(rest[semi.upperBound..<end.lowerBound])
+        }
+        guard BuildAllowance.nameOK(running), BuildAllowance.nameOK(tested) else { return nil }
+        return .pausedForBuild(running: running, tested: tested, why: why)
     }
 
     static func reportBelongs(_ report: DaemonCrashReport, toLogWritten logModified: Date?) -> Bool {
@@ -184,5 +214,28 @@ public enum DaemonAbsence {
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: 64 * 1024)) ?? Data()
         return parseReport(String(decoding: data, as: UTF8.self), modified: newest.modified)
+    }
+}
+
+/// The owner's word that the engine may run on one macOS build it was not tested on: a root-owned file holding
+/// that build's name (the engine's docs/architecture.md, section 9). Workbench writes it only when asked, through
+/// the same privileged step as a config save.
+public enum BuildAllowance {
+    public static let fileName = "allow-build"
+
+    /// Beside the config, which is /opt/dynject/etc on a real install.
+    public static func path(configPath: String) -> String {
+        ((configPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent(fileName)
+    }
+
+    /// A build name as macOS reports it: 1 to 31 ASCII letters and digits (the loader's own rule).
+    public static func nameOK(_ name: String) -> Bool {
+        (1...31).contains(name.utf8.count) && name.utf8.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+        }
+    }
+
+    public static func content(build: String) -> Data? {
+        nameOK(build) ? Data((build + "\n").utf8) : nil
     }
 }
