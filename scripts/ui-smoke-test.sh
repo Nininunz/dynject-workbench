@@ -91,7 +91,7 @@ pid=$!
 i=0
 while kill -0 "$pid" 2>/dev/null; do
   i=$((i + 1))
-  if [ "$i" -gt 180 ]; then echo "smoke test timed out"; kill "$pid"; exit 1; fi
+  if [ "$i" -gt "${DW_SMOKE_TIMEOUT:-180}" ]; then echo "smoke test timed out"; kill "$pid"; exit 1; fi
   sleep 1
 done
 wait "$pid" && status=0 || status=$?
