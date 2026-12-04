@@ -90,7 +90,7 @@ final class TweakRequirementTests: XCTestCase {
         XCTAssertEqual(try load("Tweaks/MenuLoader/MenuLoader.workbench.plist").requires,
                        [.objcClass("_NSAppleMenu", image: "AppKit", methods: ["-_addAppleMenuItems", "-updateMenu:withEvent:withFlags:"])])
         let finder = "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
-        XCTAssertEqual(try load("Examples/OLEDFinder/OLEDFinder.workbench.plist").requires, [
+        XCTAssertEqual(try load("Tests/DynjectCoreTests/Fixtures/OLEDFinder.workbench.plist").requires, [
             .string("TBrowserWindow", image: finder), .string("TDesktopWindow", image: finder),
             .objcClass("NSGlassEffectView", image: "AppKit", methods: ["-setContentView:", "-contentView", "-cornerRadius"], optional: true),
             .objcClass("NSScrollPocket", image: "AppKit", optional: true),

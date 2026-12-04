@@ -22,7 +22,7 @@ platform
     could start failing until dynjectd restarts (any `dw config apply` or tweak install does).
 - dynject never injects loginwindow (which draws the lock screen): its per-session instances
   aren't started through the xpcproxy launch dynjectd watches. `dw why` says so.
-- Examples/ClassicBattery looks off on external displays (seen, not investigated yet).
+- ClassicBattery (dynject-tweaks) looks off on external displays (seen, not investigated yet).
 - only tested on macOS 27 on apple silicon. the package says 14+; nobody has run it there.
 - x86_64 slices of the tweaks are built but have never been run.
 - Inspector loads into real apps through dynject, but its picker and panels have only been

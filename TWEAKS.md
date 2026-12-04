@@ -4,10 +4,7 @@ writing tweaks
 for people writing tweaks. you know objective-c and you know what a dylib is.
 references: docs/hooking.md, docs/tweak-format.md, docs/safe-mode.md, docs/respring.md,
 docs/bridge.md.
-working examples: Examples/TitleBadge (settings, no swizzling), Examples/OLEDFinder (hook
-classes on appkit views, one app, no settings), Examples/NotchPadding (MenuBarAgent, a system
-agent), Examples/ClassicBattery (ControlCenter: replaces a scene's view, live settings, a test
-host that checks pixels), Tweaks/MenuLoader (hooks a private appkit class, listens for
+working examples: Examples/TitleBadge (settings, no swizzling), Tweaks/MenuLoader (hooks a private appkit class, listens for
 notifications) and Tweaks/SettingsLoader (swift and objective-c, injected into system settings).
 Tweaks/Inspector looks inside an app while you write one.
 
@@ -460,8 +457,7 @@ debugging
   the running app hooked (methods, imports, functions), which hook is on top, and what more
   than one tweak hooks. `--scan` also finds hooks made without DynjectHook.
 - test without dynject: `DYLD_INSERT_LIBRARIES` into a test app you built. a `dw new`
-  tweak has one already (`./build.sh test`, `testhost/`). `Examples/TitleBadge/build.sh test`, `Examples/OLEDFinder/build.sh test` (screenshots and
-  pixel checks), `Tweaks/MenuLoader/testhost/run.sh` and `Tweaks/Inspector/build.sh test` do this.
+  tweak has one already (`./build.sh test`, `testhost/`). `Examples/TitleBadge/build.sh test`, `Tweaks/MenuLoader/testhost/run.sh` and `Tweaks/Inspector/build.sh test` do this.
 
 - testing in the real app from a script (pointer, keys, screenshots, logs): tools/live/README.md.
 

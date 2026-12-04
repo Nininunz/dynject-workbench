@@ -23,13 +23,13 @@ concurrency:
 
 jobs:
   test-all:
-    # the suite in four parts on four machines (test-all --part), so a run takes as long as its longest part.
-    # swift and template build the package and keep its build folder; the other two compile no swift.
+    # the suite in three parts on three machines (test-all --part), so a run takes as long as its longest part.
+    # swift and template build the package and keep its build folder; tweaks compiles no swift.
     name: test-all (${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        part: [swift, tweaks, examples, template]
+        part: [swift, tweaks, template]
     # macOS 27, Xcode 27, arm64.
     runs-on: xcode-27
     timeout-minutes: 15

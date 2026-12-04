@@ -6,7 +6,7 @@ todo
 - a `toggle:` menu action handled by the safe mode agent, so a menu item can flip a setting
   from sandboxed apps.
 - a dynject menu bar extra (status, panic switch, respring).
-- tweaks for the Dock (ControlCenter has Examples/ClassicBattery; respring restarts both:
+- tweaks for the Dock (ControlCenter has ClassicBattery, in dynject-tweaks; respring restarts both:
   `--system`).
 - a way into loginwindow (the lock screen): dynjectd never injects it. ClassicBattery's lock-screen
   hook is ready for it.

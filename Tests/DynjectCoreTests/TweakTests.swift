@@ -39,8 +39,9 @@ final class TweakManifestTests: XCTestCase {
     }
 
     /// A tweak without settings: identity and dylib only. It parses; the parser only notes there is nothing to show.
+    /// (OLEDFinder's manifest, kept as a fixture since the tweak moved to the dynject-tweaks repository.)
     func testOLEDFinderManifestParses() {
-        let path = repoRoot.appendingPathComponent("Examples/OLEDFinder/OLEDFinder.workbench.plist").path
+        let path = repoRoot.appendingPathComponent("Tests/DynjectCoreTests/Fixtures/OLEDFinder.workbench.plist").path
         let (m, issues) = TweakManifestParser.parse(data: FileManager.default.contents(atPath: path)!, path: path,
                                                     fileExists: { _ in true })
         XCTAssertEqual(issues.filter { $0.severity == .error }.map(\.message), [])

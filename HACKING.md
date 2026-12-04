@@ -37,8 +37,8 @@ layout
                                   DynjectTweakSDK target, so tests can compile against it.
     Tweaks/MenuLoader/            the apple-menu loader tweak, its build.sh and testhost/
     Tweaks/Inspector/             the in-app inspector tweak, its build.sh (`test` runs testhost/)
-    Examples/                     ExampleTweak.workbench.plist (every item type), TitleBadge/,
-                                  OLEDFinder/ and NotchPadding/ (example tweaks)
+    Examples/                     ExampleTweak.workbench.plist (every item type) and TitleBadge/ (the
+                                  example tweak). the other tweaks live in the dynject-tweaks repository
     Tests/DynjectCoreTests/       unit tests + Fixtures/ (live.conf is a byte copy of a real config)
     Tests/DynjectHookTests/       objective-c tests for DynjectHook, and the bridge sdk's local refusals
     Tests/DynjectHookSwiftFixtures/  swift classes for DynjectHook's swift class lookup tests
@@ -74,7 +74,6 @@ building and tests
     ./scripts/bridge-e2e.sh             # bridge end to end: temporary agent, sandboxed test app (~40 s)
     Tweaks/MenuLoader/testhost/run.sh   # MenuLoader in an appkit test host, sandboxed copy included
     (cd Examples/TitleBadge && ./build.sh test)   # TitleBadge in a local test app
-    Examples/OLEDFinder/build.sh test             # OLEDFinder in a finder-like test app, screenshots
     Tweaks/Inspector/build.sh test                # Inspector in an appkit + swiftui test app, screenshots
     Tests/ImportHost/run.sh                       # import hooks in arm64e / arm64 / x86_64 (rosetta) hosts
     open "build/Dynject Workbench.app"

@@ -176,8 +176,7 @@ final class ManifestCompatibilityKeysTests: XCTestCase {
     /// The bundled tweaks declare macOS 27.0 (with DH_REQUIRE_SYSTEM in their constructors) and semantic versions.
     func testBundledTweaksDeclareTheirSystem() throws {
         for (manifestPath, sourcePath) in [("Tweaks/MenuLoader/MenuLoader.workbench.plist", "Tweaks/MenuLoader/MenuLoader.m"),
-                                           ("Tweaks/Inspector/Inspector.workbench.plist", "Tweaks/Inspector/Inspector.m"),
-                                           ("Examples/OLEDFinder/OLEDFinder.workbench.plist", "Examples/OLEDFinder/OLEDFinder.m")] {
+                                           ("Tweaks/Inspector/Inspector.workbench.plist", "Tweaks/Inspector/Inspector.m")] {
             let path = repoRoot.appendingPathComponent(manifestPath).path
             let (parsed, issues) = TweakManifestParser.parse(data: try XCTUnwrap(FileManager.default.contents(atPath: path)), path: path,
                                                              fileExists: { _ in true })
