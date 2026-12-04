@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.33 (2026-12-04)
+-------------------
+
 - the root engine installer helper now has its own installer version and no longer compares an
   engine package's minimum Workbench version with the Workbench it was built from. a helper
   installed once and left alone had been refusing newer engines ("package requires Workbench
