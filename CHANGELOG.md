@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.30 (2026-12-03)
+-------------------
+
 - updating an installed tweak is now a visible step. the Tweaks page lists the installed tweaks a saved
   repository index has a newer version of, with an Update… button each; the tweak's own page has
   "Update to vX…" beside Uninstall, its row says "update available", and the sidebar's Tweaks item
