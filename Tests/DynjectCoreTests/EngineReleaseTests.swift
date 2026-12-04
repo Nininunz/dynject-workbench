@@ -190,7 +190,10 @@ final class EngineReleaseTests: XCTestCase {
         let installed = EngineRelease.Installation(state: .missing, version: nil, hashes: [:],
                                                    configSHA256: nil, detail: "test fixture")
         XCTAssertTrue(try EngineRelease.plan(package, installation: installed, currentBuild: "26B131",
-                                              workbenchVersion: SemanticVersion("0.1.17")!).contains("fresh install"))
+                                              workbenchVersion: SemanticVersion(WorkbenchInfo.version)!).contains("fresh install"))
+        // A Workbench older than the package asks for is refused.
+        XCTAssertThrowsError(try EngineRelease.plan(package, installation: installed, currentBuild: "26B131",
+                                                    workbenchVersion: SemanticVersion("0.1.0")!))
     }
 
     func testInstallTransactionAndRollbackInSandbox() throws {
