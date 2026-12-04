@@ -23,13 +23,13 @@ concurrency:
 
 jobs:
   test-all:
-    # the suite in three parts on three machines (test-all --part), so a run takes as long as its longest part.
-    # swift and examples build the package and keep its build folder; tweaks compiles no swift and keeps nothing.
+    # the suite in four parts on four machines (test-all --part), so a run takes as long as its longest part.
+    # swift and template build the package and keep its build folder; the other two compile no swift.
     name: test-all (${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        part: [swift, tweaks, examples]
+        part: [swift, tweaks, examples, template]
     # macOS 27, Xcode 27, arm64.
     runs-on: xcode-27
     timeout-minutes: 15
@@ -43,7 +43,7 @@ jobs:
       # current time, which would make swiftpm and build.sh rebuild everything anyway, so give tracked files
       # and folders their commit times after the cache is back.
       - name: build cache
-        if: matrix.part != 'tweaks'
+        if: matrix.part == 'swift' || matrix.part == 'template'
         uses: actions/cache@v6
         with:
           path: |
