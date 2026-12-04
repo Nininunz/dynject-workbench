@@ -198,6 +198,26 @@ catalog claims; this command never downloads a package or changes the engine.
 an installed manifest without a valid semantic version is excluded from the
 comparison. no background refresh runs in this milestone.
 
+## updating installed tweaks
+
+an update is the highest version a saved index lists above the installed one, with the same prerelease
+rule as above. it is read from the saved snapshots: nothing here contacts a repository, and there is no
+background check. the list is as old as the last Check for Updates, Check Indexes or `dw repo check`,
+and both the app and dw say when that was. a signed index past its expiry date offers nothing until it
+is checked again.
+
+in Workbench the Tweaks page shows the updates above the tweak list with an Update… button each and the
+Check for Updates button; the tweak's own page has "Update to vX…", and the sidebar's Tweaks item shows
+the count. `dw tweak update` prints the same list; `dw tweak update <id>...` or `--all` applies them and
+takes the `dw tweak install` options (`--dry-run` prints the plan only).
+
+every one of these is the `dw repo install` path: download one package, check its size, sha-256,
+identifier and version against the entry, then the ordinary install review. when more than one
+repository lists the same newest version the source is not chosen for the user: Workbench opens the
+Repositories page, and dw stops before downloading anything and asks for `--from <index-url>`.
+dependencies are not resolved or fetched: an update whose `depends` are unmet is refused by the install
+review like any other install.
+
 ## subscription audit
 
 the store reloads and validates every cached index before displaying it. tests

@@ -77,7 +77,8 @@ final class WorkbenchModel {
     let backups: BackupStore
     let associationStore: AssociationStore
 
-    var section: SidebarSection = .injection
+    /// `-DWSection <name>` opens on that page (for looking at one in a test launch).
+    var section: SidebarSection = UserDefaults.standard.string(forKey: "DWSection").flatMap(SidebarSection.init(rawValue:)) ?? .injection
     var banner: Banner?
 
     // MARK: Config state
