@@ -97,7 +97,7 @@ private func repoSubscriptionsCommand(_ args: [String]) {
             for subscription in store.subscriptions {
                 print("\(subscription.url.absoluteString) [prereleases \(subscription.includePrereleases ? "on" : "off")]")
                 if let date = subscription.lastSuccess {
-                    print("  last successful fetch: \(ISO8601DateFormatter().string(from: date)); \(subscription.index?.packages.count ?? 0) unverified package claims")
+                    print("  last successful fetch: \(ISO8601DateFormatter().string(from: date)); \(subscription.index?.packages.count ?? 0) \(subscription.requiresSignature ? "package claims" : "unverified package claims")")
                 } else { print("  never fetched") }
                 switch subscription.trust() {
                 case .unverified: break
