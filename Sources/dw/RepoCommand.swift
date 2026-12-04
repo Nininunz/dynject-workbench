@@ -2,6 +2,7 @@ import DynjectCore
 import Foundation
 
 func repoCommand(_ args: [String]) {
+    if args.first == "install" { repoInstall(Array(args.dropFirst())); return }
     if args.first != "inspect" { repoSubscriptionsCommand(args); return }
     guard args.count == 2 else { repoUsage() }
     let source = args[1]
@@ -36,8 +37,33 @@ func repoCommand(_ args: [String]) {
     }
 }
 
+/// `dw repo install`: picks one entry from the saved indexes, downloads it, checks its size, SHA-256, identifier and
+/// version against the entry, then hands it to the same review and install as `dw tweak install <file>.dwtweak`.
+private func repoInstall(_ args: [String]) {
+    let a = TweakArguments(args)
+    guard a.positional.count == 1, a.value("--dylib") == nil else { repoUsage() }
+    let identifier = a.positional[0]
+    var version: SemanticVersion?
+    if let text = a.value("--version") {
+        guard let parsed = SemanticVersion(text) else { fail("--version needs a version like 1.2.0", 2) }
+        version = parsed
+    }
+    do {
+        let choice = try TweakRepositorySubscriptions().select(identifier: identifier, version: version, from: a.value("--from"))
+        print("\(choice.entry.identifier) \(choice.entry.version) from \(choice.repositoryURL.absoluteString) (an unverified catalog claim)")
+        print("downloading \(choice.entry.url.absoluteString) (\(choice.entry.size) bytes)…")
+        let reviewed = try TweakRepositoryPackage.open(choice.entry, from: choice.repositoryURL)
+        print("download matches the catalog entry: sha256 \(choice.entry.sha256)")
+        tweakInstall(choice.entry.url.absoluteString, a, repository: reviewed)
+    } catch { fail(error.localizedDescription) }
+}
+
 private func repoUsage() -> Never {
     print("usage: dw repo inspect <https-index-url | local-json-file>\n" +
+          "       dw repo install <identifier> [--version <x.y.z>] [--from <https-index-url>] [dw tweak install options]\n" +
+          "         downloads one package from a saved index (the highest listed version, or the one named),\n" +
+          "         checks it against its entry, then reviews and installs it like a .dwtweak file. an older\n" +
+          "         version than the installed one also needs --allow-downgrade. run dw repo check first.\n" +
           "       dw repo add <https-index-url> [--prerelease]\n" +
           "       dw repo remove <https-index-url>\n" +
           "       dw repo prerelease <https-index-url> on|off\n" +

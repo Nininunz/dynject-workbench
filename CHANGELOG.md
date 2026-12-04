@@ -7,6 +7,11 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- `dw repo install <identifier> [--version X] [--from <index-url>]` installs a
+  package from a saved repository index through the normal review: the highest
+  listed version, or the one named. an older version than the installed one
+  also needs `--allow-downgrade`.
+
 
 0.1.28 (2026-12-03)
 -------------------

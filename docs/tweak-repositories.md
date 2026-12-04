@@ -162,8 +162,24 @@ cover duplicate subscriptions, a failed refresh retaining the prior snapshot,
 prerelease selection, and version comparison. `dw repo check` compares only
 manifests with a valid semantic version and an existing installed dylib. the
 full Swift suite passed (401 tests, 1 skipped). updates from two repositories
-remain separate claims, so the CLI prints each source URL and never selects a
-package for installation.
+remain separate claims, so `dw repo check` prints each source URL and never
+selects a package for installation.
+
+## dw repo install
+
+`dw repo install <identifier> [--version <x.y.z>] [--from <https-index-url>]`
+installs one package from the saved snapshots; it fetches no index, so run
+`dw repo check` first. without `--version` it takes the highest version a
+repository lists, and a prerelease (named or not) needs that repository's
+prerelease setting. if more than one repository lists the package it refuses
+and prints them: `--from` has to name one, so a tie between sources is still
+never broken for the user. the download goes through
+`TweakRepositoryPackage.open`, the same size, SHA-256, identifier and version
+check the Workbench page uses, and the result enters the ordinary
+`dw tweak install` review with the same options (`--for`, `--dry-run`,
+`--respring`, …). an older version than the installed one is a downgrade and
+still needs `--allow-downgrade`; naming the version does not imply it. an
+index can only offer the versions it still lists.
 
 ## package download audit
 

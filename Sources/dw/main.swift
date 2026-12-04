@@ -210,6 +210,7 @@ default:
       dw engine install <assets> [--yes] [--migrate]           reviewed one-shot engine install
       dw repo inspect <https-index-url | local-json-file>     read-only tweak catalog preview
       dw repo add <https-index-url> [--prerelease] | list | check | remove <url>
+      dw repo install <identifier> [--version X] [--from <index-url>] [install options]   reviewed install from a saved index
       dw why <tweak> <app> [--no-log] [--json]   why a tweak does or doesn't load into an app (read-only)
       dw hooks <app> [--scan] [--json]   what the tweaks in a running app have hooked, and clashes (read-only)
       dw inspect <app> [--pick | --tree | --stop]   drive Inspector in an app, background apps included

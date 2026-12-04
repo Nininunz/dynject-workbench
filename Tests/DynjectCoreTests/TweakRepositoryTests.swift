@@ -117,6 +117,52 @@ final class TweakRepositoryTests: XCTestCase {
         })
     }
 
+    func testSelectPicksANamedOrHighestVersionAndNeverBreaksATie() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-select-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let one = "https://example.org/index.json", two = "https://example.net/index.json"
+        func versioned(_ version: String, id: String = "org.example.clock") -> [String: Any] {
+            var e = entry()
+            e["identifier"] = id
+            e["version"] = version
+            e["url"] = "https://example.org/tweaks/\(id)-\(version).dwtweak"
+            return e
+        }
+        var store = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("subscriptions.json"))
+        try store.add(one)
+        XCTAssertThrowsError(try store.select(identifier: "org.example.clock")) {
+            XCTAssertTrue($0.localizedDescription.contains("dw repo check"), $0.localizedDescription)
+        }
+        let first = try index([versioned("1.0.0"), versioned("1.2.0"), versioned("2.0.0-beta.1"), versioned("0.9.0", id: "org.example.other")])
+        try store.refresh(fetcher: { _, _ in first })
+
+        XCTAssertEqual(try store.select(identifier: "org.example.clock").entry.version, SemanticVersion("1.2.0"))
+        let older = try store.select(identifier: "org.example.clock", version: SemanticVersion("1.0.0"))
+        XCTAssertEqual(older.entry.version, SemanticVersion("1.0.0"))
+        XCTAssertEqual(older.repositoryURL.absoluteString, one)
+        XCTAssertThrowsError(try store.select(identifier: "org.example.clock", version: SemanticVersion("2.0.0-beta.1"))) {
+            XCTAssertTrue($0.localizedDescription.contains("dw repo prerelease \(one) on"), $0.localizedDescription)
+        }
+        XCTAssertThrowsError(try store.select(identifier: "org.example.clock", version: SemanticVersion("3.0.0"))) {
+            XCTAssertTrue($0.localizedDescription.contains("listed versions: 2.0.0-beta.1, 1.2.0, 1.0.0"), $0.localizedDescription)
+        }
+        XCTAssertThrowsError(try store.select(identifier: "org.example.missing"))
+        XCTAssertThrowsError(try store.select(identifier: "org.example.clock", from: two))
+
+        try store.setPrereleases(true, for: one)
+        XCTAssertEqual(try store.select(identifier: "org.example.clock").entry.version, SemanticVersion("2.0.0-beta.1"))
+
+        try store.add(two)
+        let second = try index([versioned("1.1.0")])
+        try store.refresh(fetcher: { url, _ in url.absoluteString == one ? first : second })
+        XCTAssertThrowsError(try store.select(identifier: "org.example.clock")) {
+            XCTAssertTrue($0.localizedDescription.contains("--from"), $0.localizedDescription)
+        }
+        XCTAssertEqual(try store.select(identifier: "org.example.clock", from: two).entry.version, SemanticVersion("1.1.0"))
+        // Only one repository lists that version, so naming it is enough.
+        XCTAssertEqual(try store.select(identifier: "org.example.clock", version: SemanticVersion("1.0.0")).repositoryURL.absoluteString, one)
+    }
+
     func testSubscriptionsKeepLastGoodSnapshotAndError() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-store-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }

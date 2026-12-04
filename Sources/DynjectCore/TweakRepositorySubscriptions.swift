@@ -221,6 +221,49 @@ public struct TweakRepositorySubscriptions {
         }
     }
 
+    /// One package chosen from the saved snapshots (`dw repo install`): the named version, or the highest one a
+    /// repository lists. A prerelease needs that repository's prerelease setting, named or not. Nothing is
+    /// fetched, and a tie between repositories is never broken here: the caller has to name one.
+    public struct Selection {
+        public let repositoryURL: URL
+        public let entry: TweakRepository.Entry
+    }
+
+    public func select(identifier: String, version: SemanticVersion? = nil, from repository: String? = nil) throws -> Selection {
+        func refuse(_ message: String) -> TweakRepository.Failure { .refused(message) }
+        var pool = subscriptions
+        if let repository {
+            pool = pool.filter { $0.url.absoluteString == repository }
+            guard !pool.isEmpty else { throw refuse("\(repository) is not a saved repository (dw repo list)") }
+        }
+        guard pool.contains(where: { $0.index != nil }) else {
+            throw refuse("no repository index has been fetched yet; run dw repo check first")
+        }
+        var found: [Selection] = [], listed: [(url: URL, version: SemanticVersion)] = [], needsPrerelease: [URL] = []
+        for subscription in pool {
+            let entries = (subscription.index?.packages ?? []).filter { $0.identifier == identifier }
+            listed += entries.map { (subscription.url, $0.version) }
+            let wanted = entries.filter { version == nil || $0.version == version }
+            let allowed = wanted.filter { subscription.includePrereleases || !$0.version.isPrerelease }
+            if let best = allowed.max(by: { $0.version < $1.version }) {
+                found.append(Selection(repositoryURL: subscription.url, entry: best))
+            } else if !wanted.isEmpty {
+                needsPrerelease.append(subscription.url)
+            }
+        }
+        if found.count == 1 { return found[0] }
+        if found.count > 1 {
+            throw refuse("\(identifier) is listed by \(found.count) repositories; name one with --from:\n"
+                + found.map { "  \($0.repositoryURL.absoluteString) (\($0.entry.version))" }.joined(separator: "\n"))
+        }
+        if let url = needsPrerelease.first {
+            throw refuse("\(identifier)\(version.map { " \($0)" } ?? "") is a prerelease; allow it with: dw repo prerelease \(url.absoluteString) on")
+        }
+        guard !listed.isEmpty else { throw refuse("no saved repository lists \(identifier) (dw repo check refreshes the indexes)") }
+        let versions = listed.sorted { $0.version > $1.version }.map { "\($0.version)" }
+        throw refuse("\(identifier) \(version.map { "\($0)" } ?? "") is not listed; listed versions: \(versions.joined(separator: ", "))")
+    }
+
     /// A manifest alone does not establish that the tweak is currently installed.
     public static func installedVersions(manifests: [TweakManifest], locations: TweakLocations) -> [String: SemanticVersion] {
         Dictionary(manifests.compactMap { manifest -> (String, SemanticVersion)? in

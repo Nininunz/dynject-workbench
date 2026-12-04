@@ -56,7 +56,8 @@ struct TweakArguments {
     var values: [String: [String]] = [:]
     var flags: Set<String> = []
 
-    static let valued: Set<String> = ["--for", "--dylib", "--root", "--id", "--app", "--dir", "--sdk", "--also", "--out"]
+    static let valued: Set<String> = ["--for", "--dylib", "--root", "--id", "--app", "--dir", "--sdk", "--also", "--out",
+                                      "--version", "--from"]
     static let boolean: Set<String> = ["--dry-run", "--keep-file", "--keep-rules", "--allow-downgrade", "--force", "--all",
                                        "--allow-apply-command", "--allow-signer-change", "--respring"]
 
@@ -165,10 +166,12 @@ func printLines(_ lines: [String], prefix: String = "  ") {
     for l in lines { print(prefix + l) }
 }
 
-func tweakInstall(_ path: String, _ a: TweakArguments) {
+/// `repository`: a package `dw repo install` already downloaded and checked against its catalog entry; `path` is
+/// then only its display name.
+func tweakInstall(_ path: String, _ a: TweakArguments, repository: TweakRepositoryPackage.Reviewed? = nil) {
     let bundleIDs = (a.values["--for"] ?? []).flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
         .filter { !$0.isEmpty }
-    var package: OpenedTweakPackage?
+    var package: OpenedTweakPackage? = repository?.package
     defer { package?.remove() }
     // fail() exits, which skips the defer: remove the unpacked package first.
     func fail(_ message: String) -> Never {
@@ -176,11 +179,11 @@ func tweakInstall(_ path: String, _ a: TweakArguments) {
         dw.fail(message)
     }
     do {
-        if TweakPackage.isPackage(path) {
+        if repository == nil, TweakPackage.isPackage(path) {
             if a.value("--dylib") != nil { fail("--dylib doesn't apply to a package: it carries its own build") }
             package = try TweakPackage.open(path)
         }
-        let source = try TweakSource.locate(package?.folder ?? path, dylib: a.value("--dylib"))
+        let source = try repository?.source ?? TweakSource.locate(package?.folder ?? path, dylib: a.value("--dylib"))
         let ctx = TweakContext(a, what: "install \(source.manifest.name)")
         var targets: [InjectionTarget] = []
         if !bundleIDs.isEmpty {
@@ -200,6 +203,7 @@ func tweakInstall(_ path: String, _ a: TweakArguments) {
         print("\(plan.manifest.name) (\(plan.manifest.id)\(plan.manifest.version.map { " v\($0)" } ?? "")) from \(package?.info.path ?? source.manifestPath)")
         printLines(plan.summary)
         printLines(plan.warnings, prefix: "  warning: ")
+        printLines(repository?.warnings ?? [], prefix: "  warning: ")
         printLines(plan.notes, prefix: "  note: ")
         if plan.isRefused {
             for r in plan.compatibility.refusals {
