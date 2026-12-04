@@ -39,8 +39,8 @@ jobs:
             .build
             !.build/test-all
             Tweaks/SettingsLoader/build/obj
-          key: build-v1-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
-          restore-keys: build-v1-
+          key: build-v2-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
+          restore-keys: build-v2-
 
       - name: stable file times
         run: |
@@ -58,6 +58,9 @@ jobs:
 
       - name: test-all
         run: scripts/test-all.sh
+        env:
+          # the release build gets its own folder, or each debug build in the suite would undo it.
+          BUILD_SCRATCH: ${{ github.workspace }}/.build/release-scratch
 
       - name: upload logs
         if: always() # temporary: to see what a warm run still compiles

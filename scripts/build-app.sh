@@ -10,15 +10,18 @@ SIGN_IDENTITY=${SIGN_IDENTITY:--}
 if [ "$SIGN_IDENTITY" = "-" ]; then TS=--timestamp=none; else TS=--timestamp; fi
 
 cd "$ROOT"
-swift build -c "$CONFIG" --product DynjectWorkbench
-swift build -c "$CONFIG" --product dw
-BINDIR=$(swift build -c "$CONFIG" --show-bin-path)
+# swiftpm keeps debug and release in one folder, and building either makes the next build of the other start over.
+# BUILD_SCRATCH gives this build a folder of its own (CI sets it, since the suite builds debug around this).
+SCRATCH=${BUILD_SCRATCH:-$ROOT/.build}
+swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product DynjectWorkbench
+swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product dw
+BINDIR=$(swift build -c "$CONFIG" --scratch-path "$SCRATCH" --show-bin-path)
 BIN=$BINDIR/DynjectWorkbench
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/DynjectWorkbench"
-SPARKLE_FRAMEWORK="$ROOT/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+SPARKLE_FRAMEWORK="$SCRATCH/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 [ -d "$SPARKLE_FRAMEWORK" ] || { echo "Sparkle framework missing: $SPARKLE_FRAMEWORK" >&2; exit 1; }
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$SPARKLE_FRAMEWORK" "$APP/Contents/Frameworks/Sparkle.framework"
