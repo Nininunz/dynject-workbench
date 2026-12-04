@@ -19,8 +19,9 @@ public enum TweakRepositoryPackage {
         try open(entry, from: repositoryURL, stagingRoot: stagingRoot, downloader: download)
     }
 
-    /// Injectable transport exercises the identical verification and review path in tests.
-    static func open(_ entry: TweakRepository.Entry, from repositoryURL: URL, stagingRoot: String,
+    /// Injectable transport exercises the identical verification and review path in tests and in the UI smoke
+    /// test, which hands over a package it built locally instead of asking the network.
+    public static func open(_ entry: TweakRepository.Entry, from repositoryURL: URL, stagingRoot: String,
                      downloader: (URL, Int, URL) throws -> Void) throws -> Reviewed {
         let packageURL = try TweakRepository.checkedURL(entry.url.absoluteString, package: true)
         let catalogURL = try TweakRepository.checkedURL(repositoryURL.absoluteString)

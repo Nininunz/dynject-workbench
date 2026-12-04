@@ -33,10 +33,14 @@ usage:
              approve is for dylibs installed before, or changed since. A stock dynjectd ignores the lines; an
              approval-aware one logs (audit) or skips (enforce) a dylib without a matching one
              (docs/install-approval.md).
-  update     alone: lists installed tweaks a saved repository index has a newer version of. it reads the saved
-             indexes and contacts nothing; dw repo check asks the repositories again. with tweak ids or --all:
-             downloads each one's highest listed version, checks it against its index entry, then reviews and
-             installs it like a .dwtweak file. when several repositories list that version, --from names one.
+  update     alone: lists installed tweaks a saved repository index has a newer version of, and the ones whose
+             newer version can't be taken now, with the reason. it reads the saved indexes and contacts nothing;
+             dw repo check asks the repositories again. with one tweak id: downloads its highest listed version,
+             checks it against its index entry, then reviews and installs it like a .dwtweak file. with several
+             ids or --all: one batch. every package is downloaded and checked and all are planned together
+             before anything is written, then written in one administrator prompt; if that step stops partway
+             nothing is rolled back and each package's state is reported. when several repositories list a
+             version, --from names one; --all leaves such a tweak out and says so.
   pack       a .dwtweak package from a built tweak folder (docs/packages.md): the manifest, build/<dylib>, the
              extensionsApp and README/LICENSE files, as <id>-<version>.dwtweak in --out (default: the current
              folder). Needs a version and a signed dylib with an arm64e slice. Prints its SHA-256.

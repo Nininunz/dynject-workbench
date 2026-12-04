@@ -164,6 +164,15 @@ final class WorkbenchModel {
     }
     var uninstallReview: TweakUninstallReview?
     var approvalReview: TweakApprovalReview?
+    /// Update All…: the unpacked packages live as long as the review.
+    var batchReview: TweakBatchReview? {
+        didSet {
+            if let old = oldValue, old.id != batchReview?.id { old.packages.forEach { $0.remove() } }
+        }
+    }
+    /// How a chosen catalog entry becomes a checked, unpacked package. The UI smoke test swaps the transport.
+    @ObservationIgnored var repositoryPackageOpener: @Sendable (TweakRepository.Entry, URL) throws -> TweakRepositoryPackage.Reviewed
+        = { try TweakRepositoryPackage.open($0, from: $1) }
     var isInstallingTweak = false
     var isDownloadingRepositoryPackage = false
     /// What the running dynjectd does with dylib-sha256 approvals (nil: it doesn't check them), read with the tweaks.

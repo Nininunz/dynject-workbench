@@ -54,9 +54,11 @@ private func repoInstall(_ args: [String]) {
     } catch { fail(error.localizedDescription) }
 }
 
-/// `dw tweak update`: with nothing named, lists what the saved indexes offer above the installed versions. With
-/// identifiers or --all, each goes through the same download, check and review as `dw repo install`. It reads the
-/// saved indexes and never asks a repository for a new one: that is `dw repo check`.
+/// `dw tweak update`: with nothing named, lists what the saved indexes offer above the installed versions. One
+/// named tweak goes through the same download, check and review as `dw repo install`. Several, or --all, are one
+/// batch: every package is downloaded and checked, then planned together, before anything is written, and the
+/// writes are one privileged step (TweakBatchInstaller). It reads the saved indexes and never asks a repository
+/// for a new one: that is `dw repo check`.
 func tweakUpdate(_ identifiers: [String], _ a: TweakArguments) {
     guard a.value("--dylib") == nil, a.value("--version") == nil else {
         fail("update takes the highest listed version; for another one use dw repo install <id> --version <x.y.z>", 2)
@@ -65,10 +67,11 @@ func tweakUpdate(_ identifiers: [String], _ a: TweakArguments) {
     guard !all || identifiers.isEmpty else { fail("name tweaks or pass --all, not both", 2) }
     do {
         let store = try TweakRepositorySubscriptions()
-        let locations = TweakLocations.live()
+        let locations = a.root.map { TweakLocations.sandbox(root: $0) } ?? TweakLocations.live()
         let loaded = TweakManifestLoader.load(directories: locations.manifestSearchDirectories)
         let installed = TweakRepositorySubscriptions.installedVersions(manifests: loaded.manifests, locations: locations)
         var updates = store.updates(installed: installed)
+        let statuses = store.updateStatuses(installed: installed)
         let from = a.value("--from")
         if let from {
             guard store.subscriptions.contains(where: { $0.url.absoluteString == from }) else {
@@ -86,6 +89,12 @@ func tweakUpdate(_ identifiers: [String], _ a: TweakArguments) {
                 print("  \(update.entry.identifier) \(update.installedVersion) -> \(update.entry.version)  \(update.entry.name)")
                 print("    from \(sources.map(\.absoluteString).joined(separator: ", "))")
             }
+            for status in statuses {
+                if status.kind == .blocked {
+                    print("  \(status.identifier) \(status.installedVersion): nothing that can be installed now")
+                }
+                for note in status.notes { print("    note: \(note)") }
+            }
             if !updates.isEmpty { print("dw tweak update <id>... or --all reviews and installs them; nothing was downloaded") }
             return
         }
@@ -100,30 +109,126 @@ func tweakUpdate(_ identifiers: [String], _ a: TweakArguments) {
                    let update = updates.first(where: { $0.entry.identifier == identifier }) { list.append(update) }
             }
         }
-        guard !updates.isEmpty else { print("nothing to update (\(age); dw repo check asks the repositories again)"); return }
-        // Decide every source before the first download, so a tie stops the run before anything is installed.
-        let chosen: [(update: TweakRepositorySubscriptions.Update, source: URL)] = updates.map { update in
+        // Decide every source before the first download. A named tweak that can't be decided stops the run; with
+        // --all it is left out and named, never picked for the user.
+        var chosen: [(update: TweakRepositorySubscriptions.Update, source: URL)] = []
+        var skipped: [String] = []
+        for update in updates {
             let sources = [update.repositoryURL] + update.otherSources
+            let title = "\(update.entry.identifier) \(update.entry.version)"
             if let from {
-                guard let source = sources.first(where: { $0.absoluteString == from }) else {
-                    fail("\(update.entry.identifier) \(update.entry.version) is not listed by \(from); it is listed by \(sources.map(\.absoluteString).joined(separator: ", "))")
+                if let source = sources.first(where: { $0.absoluteString == from }) {
+                    chosen.append((update, source))
+                } else if all {
+                    skipped.append("\(title): not listed by \(from)")
+                } else {
+                    fail("\(title) is not listed by \(from); it is listed by \(sources.map(\.absoluteString).joined(separator: ", "))")
                 }
-                return (update, source)
-            }
-            guard sources.count == 1 else {
-                fail("\(update.entry.identifier) \(update.entry.version) is listed by \(sources.count) repositories; name one with --from:\n"
+            } else if sources.count == 1 {
+                chosen.append((update, sources[0]))
+            } else if all {
+                skipped.append("\(title): listed by \(sources.count) repositories; update it by name with --from <one of: \(sources.map(\.absoluteString).joined(separator: ", "))>")
+            } else {
+                fail("\(title) is listed by \(sources.count) repositories; name one with --from:\n"
                      + sources.map { "  \($0.absoluteString)" }.joined(separator: "\n"))
             }
-            return (update, sources[0])
         }
-        for (i, item) in chosen.enumerated() {
-            if i > 0 { print("") }
+        if all {
+            for status in statuses where status.kind == .blocked {
+                skipped.append("\(status.identifier) \(status.installedVersion): " + status.notes.joined(separator: "; "))
+            }
+        }
+        if !skipped.isEmpty {
+            print("skipped:")
+            printLines(skipped)
+        }
+        for status in statuses where chosen.contains(where: { $0.update.entry.identifier == status.identifier }) {
+            printLines(status.notes, prefix: "note: \(status.identifier): ")
+        }
+        guard !chosen.isEmpty else { print("nothing to update (\(age); dw repo check asks the repositories again)"); return }
+        if chosen.count == 1 {
+            let item = chosen[0]
             let choice = try store.select(identifier: item.update.entry.identifier, version: item.update.entry.version,
                                           from: item.source.absoluteString)
             print("updating \(item.update.entry.name) from \(item.update.installedVersion)")
             installSelection(choice, store: store, a)
+            return
         }
+        guard a.values["--for"] == nil, !a.flags.contains("--respring") else {
+            fail("--for and --respring apply to one tweak; a batch keeps each tweak's apps as they are", 2)
+        }
+        updateBatch(chosen, store: store, a)
     } catch { fail(error.localizedDescription) }
+}
+
+/// Several updates as one batch: download and check all, plan all against one config, then one privileged step.
+private func updateBatch(_ chosen: [(update: TweakRepositorySubscriptions.Update, source: URL)],
+                         store: TweakRepositorySubscriptions, _ a: TweakArguments) {
+    var opened: [TweakRepositoryPackage.Reviewed] = []
+    // fail() exits: remove the unpacked packages first.
+    func stop(_ message: String) -> Never {
+        opened.forEach { $0.package.remove() }
+        fail(message + "\nNothing was installed.")
+    }
+    do {   // a scope for the packages' lifetime
+        for item in chosen {
+            let entry = item.update.entry
+            print("\(entry.identifier) \(item.update.installedVersion) -> \(entry.version) from \(item.source.absoluteString)")
+            do {
+                let choice = try store.select(identifier: entry.identifier, version: entry.version, from: item.source.absoluteString)
+                print("  downloading \(choice.entry.url.absoluteString) (\(choice.entry.size) bytes)…")
+                opened.append(try TweakRepositoryPackage.open(choice.entry, from: choice.repositoryURL))
+                print("  download matches the catalog entry: sha256 \(choice.entry.sha256)")
+            } catch { stop("\(entry.identifier): \(error.localizedDescription)") }
+        }
+        let ctx = TweakContext(a, what: "update \(chosen.count) tweaks")
+        let components = BuiltInComponent.installedStatus(launchAgentsDirectory: ctx.launchAgentsDirectory)
+        let members = zip(opened, chosen).map { reviewed, item in
+            TweakBatchMember(source: reviewed.source,
+                             options: TweakInstallOptions(allowDowngrade: false, force: a.flags.contains("--force"),
+                                                          components: components, package: reviewed.package.info,
+                                                          allowApplyCommand: a.flags.contains("--allow-apply-command"),
+                                                          allowSignerChange: a.flags.contains("--allow-signer-change")),
+                             origin: item.source.absoluteString, warnings: reviewed.warnings)
+        }
+        let plan: TweakBatchPlan
+        do { plan = try TweakBatchInstaller.plan(members, targets: [], locations: ctx.locations) }
+        catch { stop(error.localizedDescription) }
+        print("")
+        for item in plan.items {
+            let m = item.plan.manifest
+            print("\(m.name) (\(m.id)\(m.version.map { " v\($0)" } ?? ""))\(item.origin.map { " from \($0)" } ?? "")")
+            printLines(item.plan.summary)
+            printLines(item.plan.warnings + item.warnings, prefix: "  warning: ")
+            printLines(item.plan.notes, prefix: "  note: ")
+            for r in item.plan.compatibility.refusals {
+                print("  refused: \(r.message)")
+                if let fix = r.fix { print("    fix: \(fix)") }
+            }
+        }
+        if plan.isRefused {
+            let overrides = Set(plan.items.flatMap { $0.plan.compatibility.refusals.map(\.override) }).sorted().joined(separator: " ")
+            stop("The batch is refused as a whole. Update the others by name, or add \(overrides).")
+        }
+        if plan.changesNothing { print("Nothing to do: they are already installed like this."); opened.forEach { $0.package.remove() }; return }
+        if a.dryRun { print("Dry run: nothing was changed."); opened.forEach { $0.package.remove() }; return }
+        if plan.needsPrivilegedStep && !ctx.simulated, let notice = PromptedExecutor.notice() { print(notice) }
+
+        let result: TweakBatchResult
+        do { result = try TweakBatchInstaller.execute(plan, writer: ctx.writer, restarter: ctx.restarter) }
+        catch { stop(error.localizedDescription) }
+        opened.forEach { $0.package.remove() }
+        print("")
+        if let o = result.outcome {
+            for (path, url) in o.backups.sorted(by: { $0.key < $1.key }) { print("backed up \(path) to \(url.path)") }
+        }
+        printLines(result.lines, prefix: "")
+        if ctx.locations.isLive { republishAppleMenu(ctx.locations) }
+        if result.failure != nil {
+            fail("the update stopped partway: \(result.installed.count) of \(result.items.count) installed. Nothing was rolled back; the lines above say what is in place.")
+        }
+        print("NOT ACTIVE YET: apps load tweaks only at launch. dw respring relaunches the apps that use them (or Workbench → Respring…).")
+    }
 }
 
 /// Downloads the chosen entry, checks it against the entry, and hands it to the usual review and install.

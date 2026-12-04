@@ -22,6 +22,21 @@ struct TweakInstallReview: Identifiable {
     var error: String?
 }
 
+/// Update All…: every available update, downloaded and checked, planned as one batch (TweakBatchInstaller).
+struct TweakBatchReview: Identifiable {
+    let id = UUID()
+    var packages: [OpenedTweakPackage] = []
+    var members: [TweakBatchMember] = []
+    /// What each tweak is being updated from, by identifier.
+    var installedVersions: [String: SemanticVersion] = [:]
+    /// Tweaks left out, each with its reason.
+    var skipped: [String] = []
+    /// What was left out for a tweak that is in the batch (a blocked or prerelease alternative).
+    var notes: [String] = []
+    var plan: TweakBatchPlan?
+    var error: String?
+}
+
 /// The Uninstall sheet for one tweak.
 struct TweakUninstallReview: Identifiable {
     let id = UUID()
@@ -83,7 +98,7 @@ extension WorkbenchModel {
             banner = Banner(kind: .warning, title: "Can't install \((path as NSString).lastPathComponent) now", detail: blocker)
             return
         }
-        if installReview != nil || uninstallReview != nil || approvalReview != nil || isInstallingTweak {
+        if installReview != nil || uninstallReview != nil || approvalReview != nil || batchReview != nil || isInstallingTweak {
             banner = Banner(kind: .warning, title: "Finish the open review first",
                             detail: "Then open \((path as NSString).lastPathComponent) again.")
             return
@@ -110,6 +125,103 @@ extension WorkbenchModel {
         return repositories.updates(installed: TweakRepositorySubscriptions.installedVersions(manifests: tweaks, locations: locations))
     }
 
+    /// The same indexes as `tweakUpdates`, with the tweaks that can't be updated now and why.
+    var tweakUpdateStatuses: [TweakRepositorySubscriptions.UpdateStatus] {
+        guard let locations = tweakInstallLocations else { return [] }
+        return repositories.updateStatuses(installed: TweakRepositorySubscriptions.installedVersions(manifests: tweaks, locations: locations))
+    }
+
+    /// Update All…: downloads and checks every available update, then opens one review. A failed download or check
+    /// opens nothing. A tweak several repositories list is left out and named: that choice is made on its own.
+    func beginUpdateAll() async {
+        section = .tweaks
+        if let blocker = installBlocker {
+            banner = Banner(kind: .warning, title: "Can't update now", detail: blocker)
+            return
+        }
+        guard installReview == nil, uninstallReview == nil, approvalReview == nil, batchReview == nil,
+              !isInstallingTweak, !isDownloadingRepositoryPackage, let locations = tweakInstallLocations else {
+            banner = Banner(kind: .warning, title: "Finish the open review first", detail: nil)
+            return
+        }
+        let statuses = tweakUpdateStatuses
+        let chosen = statuses.filter { $0.kind == .available }.compactMap(\.update)
+        guard !chosen.isEmpty else { return }
+        var review = TweakBatchReview()
+        for status in statuses {
+            let title = tweaks.first { $0.id == status.identifier }?.name ?? status.identifier
+            switch status.kind {
+            case .available: review.notes += status.notes.map { "\(title): \($0)" }
+            case .needsSourceChoice:
+                review.skipped.append("\(title): listed by \((status.update?.otherSources.count ?? 0) + 1) repositories. Use its own Update… button to choose one.")
+            case .blocked: review.skipped.append("\(title): " + status.notes.joined(separator: "; "))
+            }
+        }
+        review.installedVersions = Dictionary(chosen.map { ($0.entry.identifier, $0.installedVersion) }, uniquingKeysWith: { a, _ in a })
+        isDownloadingRepositoryPackage = true
+        defer { isDownloadingRepositoryPackage = false }
+        let opener = repositoryPackageOpener
+        let task = Task.detached(priority: .userInitiated) { () -> Result<[TweakRepositoryPackage.Reviewed], Error> in
+            var opened: [TweakRepositoryPackage.Reviewed] = []
+            do {
+                for update in chosen { opened.append(try opener(update.entry, update.repositoryURL)) }
+                return .success(opened)
+            } catch {
+                opened.forEach { $0.package.remove() }
+                return .failure(error)
+            }
+        }
+        switch await task.value {
+        case let .failure(error):
+            banner = Banner(kind: .error, title: "Couldn't prepare the updates", detail: error.localizedDescription + "\nNothing was installed.")
+        case let .success(opened):
+            guard installReview == nil, uninstallReview == nil, approvalReview == nil else {
+                opened.forEach { $0.package.remove() }
+                return
+            }
+            review.packages = opened.map(\.package)
+            review.members = zip(opened, chosen).map { reviewed, update in
+                TweakBatchMember(source: reviewed.source,
+                                 options: TweakInstallOptions(components: componentStatus, package: reviewed.package.info),
+                                 origin: update.repositoryURL.absoluteString, warnings: reviewed.warnings)
+            }
+            do { review.plan = try TweakBatchInstaller.plan(review.members, targets: injectionTargets, locations: locations) }
+            catch { review.error = error.localizedDescription }
+            batchReview = review
+        }
+    }
+
+    func confirmUpdateAll() {
+        guard let plan = batchReview?.plan, !plan.isRefused, !plan.changesNothing, !isInstallingTweak else { return }
+        if let blocker = installBlocker { batchReview?.error = blocker; return }
+        isInstallingTweak = true
+        let writer = tweakInstallWriter, restarter = self.restarter
+        Task.detached(priority: .userInitiated) {
+            let result = Result { try TweakBatchInstaller.execute(plan, writer: writer, restarter: restarter) }
+            await MainActor.run {
+                self.isInstallingTweak = false
+                switch result {
+                case let .success(r):
+                    self.batchReview = nil
+                    self.afterTweakChange(select: self.selectedTweakID)
+                    var lines = r.lines
+                    if r.failure != nil {
+                        lines.append("Nothing was rolled back.")
+                        self.banner = Banner(kind: .error, title: "The update stopped partway: \(r.installed.count) of \(r.items.count) installed",
+                                             detail: lines.joined(separator: "\n"))
+                    } else {
+                        lines.append("Not active yet: apps load tweaks only at launch. Relaunch the apps that use them (Respring…).")
+                        self.banner = Banner(kind: r.succeeded ? .success : .warning, title: "Updated \(r.installed.count) tweaks",
+                                             detail: lines.joined(separator: "\n"))
+                    }
+                case let .failure(error):
+                    self.batchReview?.error = error as? WriteError == .cancelled ? "Cancelled. Nothing was changed."
+                        : error.localizedDescription + "\nNothing was installed."
+                }
+            }
+        }
+    }
+
     /// Downloads the update and opens the usual install review. When more than one repository lists that version,
     /// the source is the user's choice: show them the repositories instead.
     func beginUpdate(_ update: TweakRepositorySubscriptions.Update) {
@@ -130,7 +242,7 @@ extension WorkbenchModel {
             banner = Banner(kind: .warning, title: "Can't review repository package now", detail: blocker)
             return
         }
-        guard installReview == nil, uninstallReview == nil, approvalReview == nil,
+        guard installReview == nil, uninstallReview == nil, approvalReview == nil, batchReview == nil,
               !isInstallingTweak, !isDownloadingRepositoryPackage else {
             banner = Banner(kind: .warning, title: "Finish the open review first", detail: nil)
             return
@@ -151,9 +263,8 @@ extension WorkbenchModel {
             }
             isDownloadingRepositoryPackage = true
             defer { isDownloadingRepositoryPackage = false }
-            let task = Task.detached(priority: .userInitiated) {
-                try TweakRepositoryPackage.open(entry, from: repositoryURL)
-            }
+            let opener = repositoryPackageOpener
+            let task = Task.detached(priority: .userInitiated) { try opener(entry, repositoryURL) }
             let opened = try await task.value
             guard !Task.isCancelled, installReview == nil, uninstallReview == nil, approvalReview == nil else {
                 opened.package.remove()
