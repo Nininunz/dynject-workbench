@@ -5,6 +5,13 @@ import Foundation
 public enum EngineInstallRunner {
     public enum Mode { case vm, host }
 
+    /// The installer's own version. It moves only when the install steps or the package checks change, and the
+    /// installed helper must then be replaced by the reviewed bootstrap. Workbench releases do not move it.
+    /// 1: the first helper, which also compared the package's minimum Workbench version with its own build.
+    /// 2: answers `--version`; the minimum Workbench version is checked by Workbench and `dw`.
+    public static let installerVersion = 2
+    public static var versionLine: String { "dynject-engine-install \(installerVersion)" }
+
     private static func helperPath(_ mode: Mode) -> String {
         mode == .vm ? "/Library/PrivilegedHelperTools/com.dynject.engine-install-vm"
                     : "/Library/PrivilegedHelperTools/com.dynject.engine-install"
@@ -131,6 +138,8 @@ private static func restartAndCheck(configBefore: String?, wasMissing: Bool, ver
 }
 
     public static func run(mode: Mode, args: [String]) {
+        // Read by the bootstrap for the helper record; it changes nothing and needs no privilege.
+        if args == ["--version"] { print(versionLine); return }
         let recoveryOnly = args == ["--recover"]
         let vmFault = mode == .vm && args.count == 3 &&
             ["--fail-after-restart", "--crash-after-write"].contains(args[2])
@@ -155,8 +164,7 @@ private static func restartAndCheck(configBefore: String?, wasMissing: Bool, ver
         let lock = open("/private/var/run/dynject-engine-install.lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { refuse("another engine installation is running") }
         defer { flock(lock, LOCK_UN); close(lock) }
-        guard let key = EngineRelease.pinnedPublicKey,
-              let version = SemanticVersion(WorkbenchInfo.version) else { refuse("release key or Workbench version is unavailable") }
+        guard let key = EngineRelease.pinnedPublicKey else { refuse("release key is unavailable") }
         var healthRuns = 0
         do {
             let recovered = try EngineInstallTransaction.recoverPending(paths: .init(), publicKey: key) { helper, config, missing in
@@ -165,7 +173,7 @@ private static func restartAndCheck(configBefore: String?, wasMissing: Bool, ver
             for backup in recovered { print("RECOVERED: \(backup)") }
             if recoveryOnly { print("OK: recovery scan complete"); return }
             let result = try EngineInstallTransaction.apply(packageDirectory: args[0], paths: .init(), publicKey: key,
-                allowMigration: args.contains("--migrate"), workbenchVersion: version,
+                allowMigration: args.contains("--migrate"), workbenchVersion: nil,
                 expectedManifestSHA256: hostInstall ? args[2] : nil,
                 expectedInstallationFingerprint: hostInstall ? args[4] : nil,
                 preflight: preflight,

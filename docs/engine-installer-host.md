@@ -24,6 +24,25 @@ signature, and atomically installs mode 0700, root:wheel. changing the helper
 later uses the same explicit review and bootstrap. engine releases do not need
 a new helper unless the signed format or checks change.
 
+the helper has its own installer version, a small number in
+`EngineInstallRunner.installerVersion`. it moves only when the install steps or
+the package checks change, never for a Workbench release. the helper prints it
+for `--version` and does nothing else then. the bootstrap asks the staged,
+hash-checked copy for it and writes `installer=N` and the reviewed hash to
+`/Library/PrivilegedHelperTools/com.dynject.engine-install.info`, root:wheel,
+mode 0644, because the helper itself cannot be read without root. Workbench and
+`dw` read that record only to say early, before any administrator prompt, that
+the helper is missing or older than they need; the helper trusts nothing in it.
+`dw engine status` prints what it found. a helper with no record is treated as
+older.
+
+a package's `minimumWorkbenchVersion` is checked by Workbench and `dw`, the
+parts that are updated. the helper does not check it: it answers for the signed
+format (`formatVersion`) and for every other package check. installer version 1
+did compare that field with the Workbench version it was built from (0.1.17 on
+the host), so it refused `0.1.0-alpha.2`, which asks for 0.1.18, while a
+current Workbench had accepted the same package. version 2 is the fix.
+
 this is local manual trust in an exact binary. the current Workbench build and
 helper are ad hoc signed; the code signature detects damage to those bytes but
 does not identify a publisher. the reviewed hash and administrator action are

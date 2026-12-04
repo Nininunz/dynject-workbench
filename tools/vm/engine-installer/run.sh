@@ -27,6 +27,15 @@ grep -Fq 'digest differs from reviewed digest' "$results/bad-digest-refusal.log"
 sudo -u test sudo -k || fail 'could not clear test user authorization'
 sudo -u test sudo -n "$here/deploy.sh" vm "$here/DynjectEngineInstallVM" "$reviewed_digest" > "$results/deploy.log" 2>&1 || fail 'protected helper deployment failed'
 [ "$(stat -f '%u:%g:%Lp' "$installed_helper")" = '0:0:700' ] || fail 'protected helper ownership or mode changed'
+host_record="$host_helper.info"
+[ "$("$here/DynjectEngineInstall" --version)" = "$(cat "$here/installer-version.txt")" ] || fail 'host helper reports the wrong installer version'
+if [ ! -e "$host_helper" ]; then
+  # no helper yet: dw must say so and never reach the administrator prompt.
+  if sudo -u test "$here/dw" engine install "$here/assets" --yes --migrate > "$results/no-helper-refusal.log" 2>&1; then
+    fail 'dw asked for an install with no host helper'
+  fi
+  grep -Fq 'helper is not installed' "$results/no-helper-refusal.log" || fail 'wrong missing-helper refusal'
+fi
 if "$here/bootstrap-host.sh" --install-it "$here/DynjectEngineInstall" "$(printf '0%.0s' {1..64})" > "$results/bad-host-digest-refusal.log" 2>&1; then
   fail 'host bootstrap accepted a wrong digest'
 fi
@@ -34,6 +43,23 @@ grep -Fq 'digest differs from reviewed digest' "$results/bad-host-digest-refusal
 sudo -u test sudo -k || fail 'could not clear test user authorization'
 sudo -u test sudo -n "$here/bootstrap-host.sh" --install-it "$here/DynjectEngineInstall" "$host_digest" > "$results/deploy-host.log" 2>&1 || fail 'protected host helper deployment failed'
 [ "$(stat -f '%u:%g:%Lp' "$host_helper")" = '0:0:700' ] || fail 'protected host helper ownership or mode changed'
+[ "$(stat -f '%u:%g:%Lp' "$host_record")" = '0:0:644' ] || fail 'host helper record ownership or mode is wrong'
+[ "$(cat "$host_record")" = "$(printf 'installer=%s\nsha256=%s' "$(cut -d ' ' -f 2 "$here/installer-version.txt")" "$host_digest")" ] || fail 'host helper record content is wrong'
+sudo -u test "$here/dw" engine status > "$results/helper-status.txt" 2>&1 || fail 'engine status failed'
+grep -Fq "installer helper: version $(cut -d ' ' -f 2 "$here/installer-version.txt")" "$results/helper-status.txt" || fail 'dw does not see the helper version'
+# an older helper, as its record tells it: refused by dw before any prompt. a missing record reads the same way.
+cp "$host_record" "$results/helper-record.saved"
+printf 'installer=1\nsha256=%s\n' "$host_digest" > "$host_record"
+if sudo -u test "$here/dw" engine install "$here/assets" --yes --migrate > "$results/old-helper-refusal.log" 2>&1; then
+  fail 'dw asked an outdated host helper for an install'
+fi
+grep -Fq 'installer helper on this Mac is version 1' "$results/old-helper-refusal.log" || fail 'wrong outdated-helper refusal'
+rm -f "$host_record"
+if sudo -u test "$here/dw" engine install "$here/assets" --yes --migrate > "$results/unrecorded-helper-refusal.log" 2>&1; then
+  fail 'dw asked an unrecorded host helper for an install'
+fi
+grep -Fq 'predates this Workbench' "$results/unrecorded-helper-refusal.log" || fail 'wrong unrecorded-helper refusal'
+install -o root -g wheel -m 644 "$results/helper-record.saved" "$host_record"
 if sudo -u test "$installed_helper" --recover > "$results/unprivileged-refusal.log" 2>&1; then
   fail 'unprivileged helper execution was accepted'
 fi

@@ -12,6 +12,34 @@ final class EngineReleaseTests: XCTestCase {
         XCTAssertEqual(sha256Hex(pinned), "1bfdef7ac53f10fbba710dc4e41d2177fd60814c53918ed88caf8ddf405e5dba")
     }
 
+    func testHelperRecordAndState() throws {
+        typealias Auth = EngineInstallAuthorization
+        XCTAssertEqual(Auth.installerVersion(inRecord: "installer=2\nsha256=abc\n"), 2)
+        XCTAssertNil(Auth.installerVersion(inRecord: "sha256=abc\n"))
+        XCTAssertNil(Auth.installerVersion(inRecord: "installer=2\ninstaller=9\n"))
+        XCTAssertNil(Auth.installerVersion(inRecord: "installer=-1\n"))
+        XCTAssertNil(Auth.installerVersion(inRecord: "installer=2x\n"))
+        XCTAssertNil(Auth.installerVersion(inRecord: "installer=\n"))
+        // What the bootstrap reads from the staged helper.
+        XCTAssertEqual(EngineInstallRunner.versionLine, "dynject-engine-install \(EngineInstallRunner.installerVersion)")
+        XCTAssertNotNil(EngineInstallRunner.versionLine.range(of: #"^dynject-engine-install [0-9]{1,6}$"#, options: .regularExpression))
+        // A helper or record that root does not own is never believed.
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let helper = folder.appendingPathComponent("helper").path, record = helper + ".info"
+        XCTAssertEqual(Auth.helperState(helper: helper, record: record), .missing)
+        try Data("x".utf8).write(to: URL(fileURLWithPath: helper))
+        try Data("installer=99\n".utf8).write(to: URL(fileURLWithPath: record))
+        if getuid() != 0 { XCTAssertEqual(Auth.helperState(helper: helper, record: record), .missing) }
+        // A root-owned file stands in for the helper; the user's record beside it is ignored.
+        XCTAssertEqual(Auth.helperState(helper: "/bin/ls", record: record), getuid() == 0 ? .current(99) : .outdated(installed: nil))
+        XCTAssertEqual(Auth.helperState(helper: "/bin/ls", record: "/nonexistent"), .outdated(installed: nil))
+        XCTAssertNil(Auth.HelperState.current(2).problem)
+        XCTAssertTrue(Auth.HelperState.outdated(installed: nil).problem!.contains("predates"))
+        XCTAssertTrue(Auth.HelperState.outdated(installed: 1).problem!.contains("version 1"))
+        XCTAssertTrue(Auth.HelperState.missing.problem!.contains("not installed"))
+    }
+
     func testOneShotInstallCommandBindsManifestAndQuotesPath() throws {
         let digest = String(repeating: "a", count: 64)
         let command = try EngineInstallAuthorization.command(assets: "/tmp/it's here", manifestSHA256: digest,
@@ -194,6 +222,9 @@ final class EngineReleaseTests: XCTestCase {
         // A Workbench older than the package asks for is refused.
         XCTAssertThrowsError(try EngineRelease.plan(package, installation: installed, currentBuild: "26B131",
                                                     workbenchVersion: SemanticVersion("0.1.0")!))
+        // The root installer does not answer for a Workbench release number.
+        XCTAssertTrue(try EngineRelease.plan(package, installation: installed, currentBuild: "26B131",
+                                              workbenchVersion: nil).contains("fresh install"))
     }
 
     func testInstallTransactionAndRollbackInSandbox() throws {

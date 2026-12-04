@@ -15,6 +15,10 @@ func engineCommand(_ args: [String]) {
         for name in state.hashes.keys.sorted() { print("\(name): \(state.hashes[name]!)") }
         print("config SHA-256: \(state.configSHA256 ?? "absent or unreadable")")
         print("installation SHA-256: \(EngineRelease.installationFingerprint(state))")
+        switch EngineInstallAuthorization.helperState() {
+        case let .current(version): print("installer helper: version \(version)")
+        case let other: print("installer helper: \(other.problem ?? "unknown")")
+        }
     case "plan":
         guard args.count == 2 else { engineUsage() }
         guard let key = EngineRelease.pinnedPublicKey else { fail("engine release public key is not pinned yet; no package can be trusted") }
@@ -46,6 +50,7 @@ func engineCommand(_ args: [String]) {
             print("manifest SHA-256: \(package.manifestSHA256)")
             print("current installation SHA-256: \(EngineRelease.installationFingerprint(installed))")
             for name in installed.hashes.keys.sorted() { print("current \(name) SHA-256: \(installed.hashes[name]!)") }
+            if let problem = EngineInstallAuthorization.helperState().problem { print("installer helper: \(problem)") }
             guard args.contains("--yes") else { print("dry run; add --yes after reviewing this plan"); return }
             let migrate = args.contains("--migrate")
             if [.modified, .unmanaged].contains(installed.state) && !migrate {
