@@ -206,8 +206,12 @@ struct RefusingExecutor: PrivilegedExecutor {
 final class SimulatedLaunchctlRunner: LaunchctlRunner {
     private(set) var calls: [[String]] = []
     private(set) var loaded = false
+    // An agent's status is read off the main thread while the model installs or removes it on it.
+    private let lock = NSLock()
 
     func run(_ arguments: [String]) -> (status: Int32, output: String) {
+        lock.lock()
+        defer { lock.unlock() }
         calls.append(arguments)
         switch arguments.first {
         case "bootstrap":
