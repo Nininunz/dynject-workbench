@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import DynjectCore
@@ -11,6 +12,111 @@ final class TweakRepositoryTests: XCTestCase {
 
     private func index(_ packages: [[String: Any]]) throws -> Data {
         try JSONSerialization.data(withJSONObject: ["formatVersion": 1, "name": "example tweaks", "packages": packages])
+    }
+
+    /// A repository with a pinned key: its index counts only with the publisher's signature over those bytes, not
+    /// expired, and never older than the one already saved. A refused fetch keeps the saved index.
+    func testPinnedRepositoryNeedsAValidFreshSignatureAndNeverGoesBack() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-signed-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let key = Curve25519.Signing.PrivateKey(), stranger = Curve25519.Signing.PrivateKey()
+        let url = "https://example.org/signed/index.json", plain = "https://example.org/plain/index.json"
+        let keys = [url: [key.publicKey.rawRepresentation]]
+        let now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15
+        let good = "2027-06-01T00:00:00Z"
+        func statement(_ index: Data, _ sequence: Int, expires: String = good,
+                       by signer: Curve25519.Signing.PrivateKey? = nil) throws -> Data {
+            let digest = TweakRepositorySignature.sha256(index)
+            let signature = try (signer ?? key).signature(for: TweakRepositorySignature.message(sha256: digest, sequence: sequence, expires: expires))
+            return try JSONSerialization.data(withJSONObject: ["formatVersion": 1, "sequence": sequence, "expires": expires,
+                                                               "sha256": digest, "signature": signature.base64EncodedString()])
+        }
+        func versioned(_ version: String) -> [String: Any] {
+            var e = entry()
+            e["version"] = version
+            e["url"] = "https://example.org/tweaks/clock-\(version).dwtweak"
+            return e
+        }
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: keys)
+        try store.add(url)
+        try store.add(plain)
+        func check(_ index: Data, _ signature: Data?) throws {
+            try store.refresh(fetcher: { asked, _ in
+                guard asked.absoluteString.hasSuffix(".sig") else { return index }
+                guard asked.absoluteString == url + ".sig", let signature else { throw TweakRepository.Failure.refused("no such file") }
+                return signature
+            }, now: now)
+        }
+        func signed() -> TweakRepositorySubscriptions.Subscription { store.subscriptions[0] }
+        let one = try index([versioned("1.0.0")]), two = try index([versioned("1.0.0"), versioned("1.1.0")])
+
+        // No signature file: nothing is saved for the pinned repository; the other one needs none.
+        try check(one, nil)
+        XCTAssertNil(signed().index)
+        XCTAssertEqual(signed().lastError, "no such file")
+        XCTAssertEqual(store.subscriptions[1].index?.packages.count, 1)
+        XCTAssertEqual(store.subscriptions[1].trust(now: now), .unverified)
+
+        try check(one, try statement(one, 3))
+        XCTAssertNil(signed().lastError)
+        XCTAssertEqual(signed().trust(now: now), .signed(sequence: 3, expires: try XCTUnwrap(TweakRepositorySignature.timestamp(good))))
+
+        // Each of these is refused and leaves sequence 3 and its index in place.
+        let refused: [(Data, Data, String)] = [
+            (two, try statement(two, 4, by: stranger), "not signed by this repository's key"),
+            (two, try statement(one, 4), "different index"),
+            (two, try statement(two, 4, expires: "2027-01-01T00:00:00Z"), "expired"),
+            (two, try statement(two, 2), "older than the one already saved"),
+            (two, try statement(two, 3), "older than the one already saved"),
+            (two, Data("{}".utf8), "not valid"),
+        ]
+        for (index, signature, why) in refused {
+            try check(index, signature)
+            XCTAssertTrue(signed().lastError?.contains(why) == true, "\(why): \(signed().lastError ?? "nil")")
+            XCTAssertEqual(signed().index?.packages.count, 1, why)
+            XCTAssertEqual(signed().signature?.sequence, 3, why)
+        }
+
+        // The same statement again is fine, and a higher sequence moves on.
+        try check(one, try statement(one, 3))
+        XCTAssertNil(signed().lastError)
+        try check(two, try statement(two, 4))
+        XCTAssertNil(signed().lastError)
+        XCTAssertEqual(signed().index?.packages.count, 2)
+        let reopened = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: keys)
+        XCTAssertEqual(reopened.subscriptions[0].signature?.sequence, 4)
+
+        // Past its date the saved index stops offering packages until it is checked again.
+        let later = Date(timeIntervalSince1970: 1_900_000_000)
+        XCTAssertEqual(signed().trust(now: later), .expired(try XCTUnwrap(TweakRepositorySignature.timestamp(good))))
+        XCTAssertEqual(try store.select(identifier: "org.example.clock", from: url, now: now).entry.version, SemanticVersion("1.1.0"))
+        XCTAssertThrowsError(try store.select(identifier: "org.example.clock", from: url, now: later)) {
+            XCTAssertTrue($0.localizedDescription.contains("expired"), $0.localizedDescription)
+        }
+        // A store saved before signatures: the pinned repository's index is there but was never checked.
+        let old = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [plain: [key.publicKey.rawRepresentation]])
+        XCTAssertEqual(old.subscriptions[1].trust(now: now), .unsigned)
+        XCTAssertThrowsError(try old.select(identifier: "org.example.clock", from: plain, now: now))
+    }
+
+    /// The catalog source in this repository is what gets published: its index has to carry the pinned key's
+    /// signature (tools/catalog/sign-index.swift). Its date isn't judged here; staging checks that.
+    func testCatalogSourceIsSignedWithThePinnedKey() throws {
+        let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("catalog")
+        let statement = try TweakRepositorySignature.verify(
+            index: try Data(contentsOf: catalog.appendingPathComponent("index.json")),
+            signatureFile: try Data(contentsOf: catalog.appendingPathComponent("index.json.sig")),
+            publicKeys: try XCTUnwrap(TweakRepositorySubscriptions.pinnedKeys[TweakRepositorySubscriptions.defaultCatalogURL.absoluteString]),
+            now: Date(timeIntervalSince1970: 0))
+        XCTAssertGreaterThanOrEqual(statement.sequence, 1)
+    }
+
+    /// The default catalog is the one repository with a pinned key, and it is the first-party release key.
+    func testDefaultCatalogHasAPinnedKey() throws {
+        XCTAssertEqual(TweakRepositorySubscriptions.pinnedKeys.keys.sorted(), [TweakRepositorySubscriptions.defaultCatalogURL.absoluteString])
+        XCTAssertEqual(TweakRepositorySubscriptions.pinnedKeys.values.first, [try XCTUnwrap(EngineRelease.pinnedPublicKey)])
     }
 
     func testDefaultCatalogAppearsWithoutFetchingAndCanBeRemoved() throws {

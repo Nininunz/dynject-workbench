@@ -1,10 +1,16 @@
 import Darwin
 import Foundation
 
-/// Saved catalogs, including the removable first-party default. Snapshots remain unverified claims.
+/// Saved catalogs, including the removable first-party default. Snapshots remain unverified claims, except that
+/// a repository with a pinned key must publish a valid signature for its index (TweakRepositorySignature).
 public struct TweakRepositorySubscriptions {
     public static let maxSubscriptions = 32
     public static let defaultCatalogURL = URL(string: "https://nininunz.github.io/dynject/index.json")!
+    /// The keys a repository's index must be signed with, by index URL. The default catalog is signed with the
+    /// first-party release key Workbench already pins for engine releases; other repositories have none.
+    public static var pinnedKeys: [String: [Data]] {
+        EngineRelease.pinnedPublicKey.map { [defaultCatalogURL.absoluteString: [$0]] } ?? [:]
+    }
     public static var defaultFile: URL {
         TweakLocations.defaultSupportDirectory.appendingPathComponent("Repositories/subscriptions.json")
     }
@@ -15,6 +21,41 @@ public struct TweakRepositorySubscriptions {
         public let lastSuccess: Date?
         public let lastError: String?
         public let index: TweakRepository.Index?
+        /// The publisher's statement the saved index was checked against, when this repository has a pinned key.
+        public let signature: SignedState?
+        public let requiresSignature: Bool
+
+        public func trust(now: Date = Date()) -> Trust {
+            guard requiresSignature else { return .unverified }
+            guard let signature else { return .unsigned }
+            return signature.expires > now ? .signed(sequence: signature.sequence, expires: signature.expires)
+                                           : .expired(signature.expires)
+        }
+    }
+
+    public struct SignedState: Equatable, Sendable {
+        public let sequence: Int
+        public let expires: Date
+    }
+
+    public enum Trust: Equatable, Sendable {
+        /// No key is pinned for this repository: its index is a set of unverified claims.
+        case unverified
+        /// The saved index carries the publisher's signature and the statement is still good.
+        case signed(sequence: Int, expires: Date)
+        /// It was signed, but the statement has run out: check the repository again.
+        case expired(Date)
+        /// A key is pinned but the saved index was never checked against a signature (saved by an older build).
+        case unsigned
+
+        /// Why a package can't be taken from this snapshot, if it can't.
+        public var blocksInstall: String? {
+            switch self {
+            case .unverified, .signed: return nil
+            case .expired: return "the saved index's signature has expired; check the repository again"
+            case .unsigned: return "the saved index was never checked against the repository's signature; check the repository again"
+            }
+        }
     }
 
     public struct Candidate {
@@ -30,6 +71,9 @@ public struct TweakRepositorySubscriptions {
         var lastSuccess: Date?
         var lastError: String?
         var snapshot: Data?
+        // Older Workbench builds ignore these two and drop them when they save.
+        var sequence: Int?
+        var expires: Date?
     }
     private struct File: Codable {
         var formatVersion: Int
@@ -40,14 +84,16 @@ public struct TweakRepositorySubscriptions {
 
     public let file: URL
     private let seedDefaultCatalog: Bool
+    private let keys: [String: [Data]]
     private var records: [Record]
 
     public init(file: URL = Self.defaultFile) throws {
         try self.init(file: file, seedDefaultCatalog: file.standardizedFileURL == Self.defaultFile.standardizedFileURL)
     }
 
-    init(file: URL, seedDefaultCatalog: Bool) throws {
+    init(file: URL, seedDefaultCatalog: Bool, keys: [String: [Data]] = Self.pinnedKeys) throws {
         self.file = file
+        self.keys = keys
         // Fixture stores start empty; the live store gets the default without a network request.
         self.seedDefaultCatalog = seedDefaultCatalog
         let defaultRecord = Record(url: Self.defaultCatalogURL.absoluteString, includePrereleases: false,
@@ -66,7 +112,10 @@ public struct TweakRepositorySubscriptions {
             guard seen.insert(record.url).inserted,
                   record.lastError.map({ $0.utf8.count <= 500 }) ?? true,
                   record.snapshot.map({ $0.count <= TweakRepository.maxIndexBytes }) ?? true,
-                  (record.snapshot == nil) == (record.lastSuccess == nil) else {
+                  (record.snapshot == nil) == (record.lastSuccess == nil),
+                  (record.sequence == nil) == (record.expires == nil),
+                  record.sequence == nil || record.snapshot != nil,
+                  record.sequence.map({ $0 >= 1 && $0 <= TweakRepositorySignature.maxSequence }) ?? true else {
                 throw Self.failure("invalid subscription record")
             }
             if let snapshot = record.snapshot { _ = try TweakRepository.parse(snapshot) }
@@ -110,8 +159,9 @@ public struct TweakRepositorySubscriptions {
     private mutating func change(_ edit: (inout [Record]) throws -> Bool) throws {
         let file = self.file
         let seedDefaultCatalog = self.seedDefaultCatalog
+        let keys = self.keys
         let latest = try Self.withWriteLock(for: file) {
-            var current = try Self(file: file, seedDefaultCatalog: seedDefaultCatalog)
+            var current = try Self(file: file, seedDefaultCatalog: seedDefaultCatalog, keys: keys)
             if try edit(&current.records) { try current.save(current.records) }
             return current.records
         }
@@ -122,7 +172,11 @@ public struct TweakRepositorySubscriptions {
         records.map { record in
             Subscription(url: URL(string: record.url)!, includePrereleases: record.includePrereleases,
                          lastSuccess: record.lastSuccess, lastError: record.lastError,
-                         index: record.snapshot.flatMap { try? TweakRepository.parse($0) })
+                         index: record.snapshot.flatMap { try? TweakRepository.parse($0) },
+                         signature: record.sequence.flatMap { sequence in
+                             record.expires.map { SignedState(sequence: sequence, expires: $0) }
+                         },
+                         requiresSignature: keys[record.url] != nil)
         }
     }
 
@@ -158,7 +212,9 @@ public struct TweakRepositorySubscriptions {
         }
     }
 
-    /// A failed fetch records its error while preserving the last valid index and fetch time.
+    /// A failed fetch records its error while preserving the last valid index and fetch time. A repository with a
+    /// pinned key also has to serve a signature for the index it sent: valid, not expired, and not older than the
+    /// one already saved (a lower sequence, or the same sequence over different bytes, is an old or forged index).
     public mutating func refresh(fetcher: (URL, Int) throws -> Data, now: Date = Date(),
                                  shouldContinue: () -> Bool = { true },
                                  progress: (Int, Int) -> Void = { _, _ in }) throws {
@@ -166,22 +222,35 @@ public struct TweakRepositorySubscriptions {
         for (offset, rawURL) in targets.enumerated() {
             guard shouldContinue() else { break }
             let url = URL(string: rawURL)!
-            let outcome: Result<Data, Error>
+            var outcome: Result<(Data, TweakRepositorySignature.Statement?), Error>
             do {
                 let bytes = try fetcher(url, TweakRepository.maxIndexBytes)
                 _ = try TweakRepository.parse(bytes)
-                outcome = .success(bytes)
+                var statement: TweakRepositorySignature.Statement?
+                if let trusted = keys[rawURL] {
+                    let file = try fetcher(TweakRepositorySignature.url(for: url), TweakRepositorySignature.maxBytes)
+                    statement = try TweakRepositorySignature.verify(index: bytes, signatureFile: file,
+                                                                    publicKeys: trusted, now: now)
+                }
+                outcome = .success((bytes, statement))
             } catch {
                 outcome = .failure(error)
             }
             try change { records in
                 // Another process may have removed this source while its fetch was in flight.
                 guard let current = records.firstIndex(where: { $0.url == rawURL }) else { return false }
+                // Judged under the lock, against what is saved now.
+                if case let .success((bytes, statement?)) = outcome, let seen = records[current].sequence,
+                   statement.sequence < seen || (statement.sequence == seen && records[current].snapshot != bytes) {
+                    outcome = .failure(Self.failure("the index served is older than the one already saved (sequence \(statement.sequence), saved \(seen)); keeping the saved one"))
+                }
                 switch outcome {
-                case let .success(bytes):
+                case let .success((bytes, statement)):
                     records[current].snapshot = bytes
                     records[current].lastSuccess = now
                     records[current].lastError = nil
+                    records[current].sequence = statement?.sequence
+                    records[current].expires = statement?.expires
                 case let .failure(error):
                     let printable = error.localizedDescription.unicodeScalars.map {
                         CharacterSet.controlCharacters.contains($0) ? " " : String($0)
@@ -229,7 +298,8 @@ public struct TweakRepositorySubscriptions {
         public let entry: TweakRepository.Entry
     }
 
-    public func select(identifier: String, version: SemanticVersion? = nil, from repository: String? = nil) throws -> Selection {
+    public func select(identifier: String, version: SemanticVersion? = nil, from repository: String? = nil,
+                       now: Date = Date()) throws -> Selection {
         func refuse(_ message: String) -> TweakRepository.Failure { .refused(message) }
         var pool = subscriptions
         if let repository {
@@ -239,6 +309,11 @@ public struct TweakRepositorySubscriptions {
         guard pool.contains(where: { $0.index != nil }) else {
             throw refuse("no repository index has been fetched yet; run dw repo check first")
         }
+        let usable = pool.filter { $0.trust(now: now).blocksInstall == nil }
+        if usable.isEmpty, let blocked = pool.first(where: { $0.index != nil }), let why = blocked.trust(now: now).blocksInstall {
+            throw refuse("\(blocked.url.absoluteString): \(why) (dw repo check)")
+        }
+        pool = usable
         var found: [Selection] = [], listed: [(url: URL, version: SemanticVersion)] = [], needsPrerelease: [URL] = []
         for subscription in pool {
             let entries = (subscription.index?.packages ?? []).filter { $0.identifier == identifier }

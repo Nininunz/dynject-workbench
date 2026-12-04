@@ -17,7 +17,14 @@ repository root. the script builds the tweak, packs it, checks the normal
 fixture install plan, refuses to replace an existing versioned package, and
 regenerates the index from all packages. inspect the new archive and index,
 then run `./tools/vm/repository/test.sh --catalog` for the first package's
-network-to-install guest trial. publish the index and packages in one commit.
+network-to-install guest trial. then sign the index:
+`swift tools/catalog/sign-index.swift` writes `index.json.sig` with the next
+sequence number and an expiry 180 days out (the Keychain may ask before the
+release key is read). Workbench refuses the default catalog without a good
+signature, so sign after every change to the index, and again before the
+expiry even when nothing changed. `stage-pages.sh` refuses an index whose
+signature doesn't check out. publish the index, its signature and the packages
+in one commit.
 never replace the bytes of an existing versioned package; bump its version
 instead.
 

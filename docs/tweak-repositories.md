@@ -125,6 +125,49 @@ tradeoff is that repository owners can change their listings; each install
 still requires a fresh byte check and human review. this contract should be
 revisited before background downloads or unattended installs are considered.
 
+## signed indexes
+
+a repository whose key Workbench pins must publish a signature for its index.
+today that is one repository, the default catalog, and the key is the
+first-party release key (the one engine releases are signed with). there is
+no way yet to add a key for another repository: those stay unverified.
+
+the signature file lives at the index URL plus `.sig`, at most 4096 bytes, one
+JSON object with exactly these fields:
+
+    {"formatVersion": 1, "sequence": 7, "expires": "2027-06-01T00:00:00Z",
+     "sha256": "<64 lowercase hex: the index bytes>", "signature": "<base64, 64 bytes>"}
+
+the signature is raw Ed25519 over the UTF-8 text
+`dynject repository index v1\n<sha256>\n<sequence>\n<expires>\n`. the index
+format itself is unchanged, so older Workbench builds read the same catalog
+and ignore the extra file.
+
+on every check of a pinned repository Workbench fetches both files and keeps
+the new index only if all of this holds; otherwise it records the reason and
+keeps the index it had:
+
+1. the signature verifies against a pinned key for that repository's URL.
+2. `sha256` is the SHA-256 of the index bytes just fetched.
+3. `expires` is in the future.
+4. `sequence` is higher than the saved one, or equal with the same index
+   bytes. a lower sequence is an old index served again.
+
+a saved index whose `expires` has passed, or one saved by a build from before
+signatures, offers no packages until the repository is checked again
+(`dw repo check`, or Check in Workbench). `dw repo list` and the repository
+page say which state a repository is in.
+
+what this proves: the index was published by the holder of the key and is not
+an older one. each package is covered through its hash in the index. it does
+not prove that a tweak is safe; the install review and the engine's approval
+of each dylib still decide that. removing the signature file doesn't downgrade
+a pinned repository to unverified: its checks fail until the file is back.
+
+the publisher has to sign again before `expires` (180 days by default) even
+if nothing changed, or the catalog stops offering packages to signed clients.
+rotating the key takes a Workbench release that pins the new one.
+
 ## parser audit
 
 the parser checks duplicate keys before Foundation's JSON decoder, rejects

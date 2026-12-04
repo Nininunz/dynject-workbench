@@ -44,7 +44,7 @@ struct TweakRepositoriesView: View {
                     .disabled(repositories.isChecking || repositories.subscriptions.isEmpty)
                     .accessibilityIdentifier("repo-check")
             }
-            Text("Repositories are unverified catalogs. Checking downloads indexes only; choosing a package opens the normal install review.")
+            Text("Repositories are catalogs of claims. Checking downloads indexes only; choosing a package opens the normal install review. A signed catalog proves who published its index, not that a tweak is safe.")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 TextField("https://example.org/index.json", text: $newURL)
@@ -123,8 +123,9 @@ struct TweakRepositoriesView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(subscription.index?.name ?? "Repository not checked")
                             .font(.headline)
-                        Text("Unverified catalog: \(subscription.url.absoluteString)")
+                        Text("\(Self.trustTitle(subscription.trust())): \(subscription.url.absoluteString)")
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .accessibilityIdentifier("repo-trust")
                         if subscription.url == TweakRepositorySubscriptions.defaultCatalogURL {
                             Text("Included by default; you can remove it.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -184,12 +185,16 @@ struct TweakRepositoriesView: View {
                             installed: [String: SemanticVersion]) -> some View {
         let current = installed[entry.identifier]
         let update = current.map { entry.version > $0 && (subscription.includePrereleases || !entry.version.isPrerelease) } ?? false
+        let signed: Bool = { if case .signed = subscription.trust() { return true } else { return false } }()
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(entry.name).fontWeight(.medium)
                     Text("v\(entry.version.description)").font(.caption).foregroundStyle(.secondary)
-                    if update { Text("Unverified update candidate").font(.caption).foregroundStyle(.orange) }
+                    if update {
+                        Text(signed ? "Update in a signed catalog" : "Unverified update candidate")
+                            .font(.caption).foregroundStyle(signed ? Color.secondary : Color.orange)
+                    }
                 }
                 Text(entry.identifier).font(.caption).foregroundStyle(.secondary)
                 if !entry.summary.isEmpty { Text(entry.summary).font(.callout) }
@@ -208,6 +213,17 @@ struct TweakRepositoriesView: View {
         }
         .padding(8)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    /// What the saved index's standing is, for the line above the package list.
+    static func trustTitle(_ trust: TweakRepositorySubscriptions.Trust) -> String {
+        switch trust {
+        case .unverified: return "Unverified catalog"
+        case let .signed(_, expires):
+            return "Signed catalog (index signed by its publisher, good until \(expires.formatted(date: .abbreviated, time: .omitted)))"
+        case .expired: return "Signature expired, check again"
+        case .unsigned: return "Not checked against its signature yet, check again"
+        }
     }
 
     private func add() {

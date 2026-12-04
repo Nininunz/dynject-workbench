@@ -52,6 +52,7 @@ select_steps() {
       Tweaks/Inspector/*) pick swift-test inspector inspector-host ;;
       Examples/TitleBadge/*) pick swift-test titlebadge titlebadge-host ;;
       Examples/*) pick swift-test ;;
+      catalog/*) pick swift-test ;;   # a unit test checks the index's signature
       Tests/ImportHost/*) pick imports-host ;;
       Tests/HooksHost/*) pick hooks-host ;;
       Tests/InlineHost/*) pick inline-host ;;

@@ -13,6 +13,8 @@ case "$remote" in
 esac
 
 python3 "$here/build-index.py"
+# the index must carry a good signature from the pinned key: Workbench refuses the default catalog without one.
+swift "$here/sign-index.swift" --verify
 target="$pages/dynject"
 mkdir -p "$target/packages"
 for source in "$workbench/catalog/packages/"*.dwtweak; do
@@ -26,4 +28,5 @@ for source in "$workbench/catalog/packages/"*.dwtweak; do
 done
 cp "$workbench/catalog/index.html" "$target/index.html"
 cp "$workbench/catalog/index.json" "$target/index.json"
+cp "$workbench/catalog/index.json.sig" "$target/index.json.sig"
 echo "staged catalog in $target"

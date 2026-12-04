@@ -50,7 +50,10 @@ private func repoInstall(_ args: [String]) {
     }
     do {
         let choice = try TweakRepositorySubscriptions().select(identifier: identifier, version: version, from: a.value("--from"))
-        print("\(choice.entry.identifier) \(choice.entry.version) from \(choice.repositoryURL.absoluteString) (an unverified catalog claim)")
+        let signed = try TweakRepositorySubscriptions().subscriptions.contains {
+            if case .signed = $0.trust(), $0.url == choice.repositoryURL { return true } else { return false }
+        }
+        print("\(choice.entry.identifier) \(choice.entry.version) from \(choice.repositoryURL.absoluteString) (\(signed ? "listed in an index its publisher signed" : "an unverified catalog claim"))")
         print("downloading \(choice.entry.url.absoluteString) (\(choice.entry.size) bytes)…")
         let reviewed = try TweakRepositoryPackage.open(choice.entry, from: choice.repositoryURL)
         print("download matches the catalog entry: sha256 \(choice.entry.sha256)")
@@ -96,6 +99,15 @@ private func repoSubscriptionsCommand(_ args: [String]) {
                 if let date = subscription.lastSuccess {
                     print("  last successful fetch: \(ISO8601DateFormatter().string(from: date)); \(subscription.index?.packages.count ?? 0) unverified package claims")
                 } else { print("  never fetched") }
+                switch subscription.trust() {
+                case .unverified: break
+                case let .signed(sequence, expires):
+                    print("  index signed by its publisher: sequence \(sequence), good until \(ISO8601DateFormatter().string(from: expires))")
+                case let .expired(date):
+                    print("  index signature expired \(ISO8601DateFormatter().string(from: date)); run dw repo check")
+                case .unsigned:
+                    print("  saved index was never checked against the repository's signature; run dw repo check")
+                }
                 if let error = subscription.lastError { print("  last error: \(error)") }
             }
             if verb == "check" {

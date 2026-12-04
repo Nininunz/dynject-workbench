@@ -7,6 +7,11 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- the default catalog's index is signed. Workbench and `dw repo check` fetch `index.json.sig` beside it and
+  keep the index only if the first-party release key signed those bytes, the statement hasn't expired, and
+  it isn't older than the one already saved (a sequence number that only goes up). a signed catalog reads
+  "signed catalog" instead of "unverified"; other repositories are unchanged. this says who published the
+  index, not that a tweak is safe. docs/tweak-repositories.md, "signed indexes".
 - the example tweaks Spotlight Drawer, ClassicBattery, NotchPadding and OLEDFinder moved to a repository
   of their own, with their history: https://github.com/Nininunz/dynject-tweaks. TitleBadge stays as the
   sdk's example. installed copies are untouched.
