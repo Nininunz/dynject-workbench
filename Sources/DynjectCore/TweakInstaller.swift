@@ -881,25 +881,31 @@ public extension TweakInstaller {
                 guard PolicyEvaluator.evaluate(app: t.app, service: t.service, config: EffectiveConfig(document: original),
                                                fileExists: exists).injectedDylibs.contains(installPath) else { return false }
                 return EffectiveConfig(document: original).allowRules.contains { rule in
-                    guard rule.value == t.app.executableName else { return false }
+                    guard rule.value == t.app.executableName || rule.value == t.service else { return false }
                     var without = original
                     without.removeLine(at: rule.line)
                     return !PolicyEvaluator.evaluate(app: t.app, service: t.service, config: EffectiveConfig(document: without),
                                                      fileExists: exists).injectedDylibs.contains(installPath)
                 }
-            }.map(\.app)
+            }
+            let labels = Set(served.map(\.service).filter { !$0.hasPrefix("application.") && !$0.isEmpty })
             var candidate = doc
-            let gates = ConfigEditor.removeUnneededGates(for: served, in: &candidate, allTargets: targets, fileExists: exists)
+            let gates = ConfigEditor.removeUnneededGates(for: served.map(\.app), labels: labels, in: &candidate,
+                                                         allTargets: targets, fileExists: exists)
             if keepRules {
                 notes += gates.map { "Keeping \($0) (--keep-rules); only \(m.name)'s apps needed it" }
             } else if !gates.isEmpty {
                 doc = candidate
                 removed += gates
-                notes += gates.map { "\($0) goes too: it only let \(m.name)'s apps through, and no other dylib injects into them (--keep-rules keeps it)" }
+                notes += gates.map {
+                    $0.hasPrefix("allow:")
+                        ? "\($0) goes too: it only let \(m.name)'s apps through, and no other dylib injects into them (--keep-rules keeps it)"
+                        : "\($0) goes too: it kept that dylib out of an app only \(m.name) had opened (--keep-rules keeps it)"
+                }
             }
             // Gates that stay because other dylibs now reach these apps through them: say so, since the install
             // that added one may have been the only reason it exists.
-            let names = Set(served.map(\.executableName))
+            let names = Set(served.map(\.app.executableName)).union(labels)
             for rule in EffectiveConfig(document: doc).allowRules.filter({ names.contains($0.value) }) {
                 var without = doc
                 without.removeLine(at: rule.line)

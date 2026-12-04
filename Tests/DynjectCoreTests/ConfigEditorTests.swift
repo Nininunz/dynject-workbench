@@ -170,6 +170,23 @@ final class ConfigEditorTests: XCTestCase {
         XCTAssertTrue(r.notes.contains { $0.contains("libWide.dylib") }, "\(r.notes)")
         let evaluation = PolicyEvaluator.evaluate(app: siri, service: target.service, config: EffectiveConfig(document: r.document), fileExists: exists())
         XCTAssertEqual(evaluation.injectedDylibs, [x])
+
+        // Turning it off again takes the label's allow rule and the deny that came with it: the config is as it was,
+        // apart from the override that now says deny.
+        let off = try ConfigEditor.setInjection(false, dylib: x, for: target, in: r.document, allTargets: [target],
+                                                fileExists: exists())
+        XCTAssertFalse(off.document.text.contains("allow:com.apple.campo"), off.document.text)
+        XCTAssertFalse(off.document.text.contains("dylib-override:\(wide)"), off.document.text)
+        XCTAssertTrue(off.document.text.contains("allow:Calculator\n"), off.document.text)
+        XCTAssertTrue(off.changes.contains(.removed(text: "dylib-override:\(wide):deny:com.apple.campo")), "\(off.changes)")
+
+        // A deny for the label that another app's injection depends on stays.
+        let other = InstalledApp(displayName: "Campo Helper", bundleID: "com.example.helper", executableName: "Helper",
+                                 executablePath: "/Applications/Helper.app/Contents/MacOS/Helper", bundlePath: "/Applications/Helper.app")
+        let sharing = InjectionTarget(app: other, service: "application.com.apple.campo.helper.1.2")
+        let kept = try ConfigEditor.setInjection(false, dylib: x, for: target, in: r.document, allTargets: [target, sharing],
+                                                 fileExists: exists())
+        XCTAssertTrue(kept.document.text.contains("dylib-override:\(wide):deny:com.apple.campo\n"), kept.document.text)
     }
 
     /// MenuBarAgent: launchd starts it as "com.apple.MenuBarAgent", which no built-in pattern admits; allow:MenuBarAgent

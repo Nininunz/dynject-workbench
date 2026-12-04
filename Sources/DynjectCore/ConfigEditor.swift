@@ -49,12 +49,18 @@ public enum InjectionEditError: Error, LocalizedError, Equatable {
 
 public enum ConfigEditor {
     /// Removes each `allow:<executable>` rule for `apps` (the form setInjection adds) whose removal changes no
-    /// installed app's injected dylibs: the gate let an app through that no dylib injects any more. Returns the
-    /// removed lines' text.
-    static func removeUnneededGates(for apps: [InstalledApp], in doc: inout ConfigDocument, allTargets: [InjectionTarget],
-                                    fileExists: (String) -> Bool) -> [String] {
+    /// installed app's injected dylibs: the gate let an app through that no dylib injects any more. `labels` are
+    /// launchd labels to treat the same way (`allow:<label>`, added for an app whose label lacks its executable's
+    /// name); the `dylib-override:…:deny:<label>` lines that went in with such a rule go with it, again only if
+    /// that changes nothing. Returns the removed lines' text.
+    static func removeUnneededGates(for apps: [InstalledApp], labels: Set<String> = [], in doc: inout ConfigDocument,
+                                    allTargets: [InjectionTarget], fileExists: (String) -> Bool) -> [String] {
         var removed: [String] = []
-        let names = Set(apps.map(\.executableName))
+        func injected(_ d: ConfigDocument) -> [[String]] {
+            allTargets.map { PolicyEvaluator.evaluate(app: $0.app, service: $0.service, config: EffectiveConfig(document: d),
+                                                      fileExists: fileExists).injectedDylibs }
+        }
+        let names = Set(apps.map(\.executableName)).union(labels)
         let gateLines = EffectiveConfig(document: doc).allowRules.filter { names.contains($0.value) }
         for rule in gateLines.reversed() {
             var candidate = doc
@@ -69,6 +75,19 @@ public enum ConfigEditor {
             if neutral {
                 removed.insert(doc.lines[rule.line].text, at: 0)
                 doc = candidate
+            }
+        }
+        // After the allow rules, so the denies are judged without the gate they were added beside.
+        for label in labels where !EffectiveConfig(document: doc).allowRules.contains(where: { $0.value == label })
+            && removed.contains("allow:\(label)") {
+            for i in doc.lines.indices.reversed() {
+                guard case let .override(_, policy, pattern) = doc.kind(at: i), policy == "deny", pattern == label else { continue }
+                var candidate = doc
+                candidate.removeLine(at: i)
+                if injected(candidate) == injected(doc) {
+                    removed.append(doc.lines[i].text)
+                    doc = candidate
+                }
             }
         }
         return removed
@@ -216,9 +235,10 @@ public enum ConfigEditor {
 
         // When disabling, drop an `allow:<exe>` gate that no longer changes anything.
         if !enabled {
-            for text in removeUnneededGates(for: [app], in: &doc, allTargets: allTargets, fileExists: fileExists) {
+            let labels: Set<String> = target.service.hasPrefix("application.") || target.service.isEmpty ? [] : [target.service]
+            for text in removeUnneededGates(for: [app], labels: labels, in: &doc, allTargets: allTargets, fileExists: fileExists) {
                 changes.append(.removed(text: text))
-                notes.append("Removed allow:\(app.executableName); no installed app depends on it any more.")
+                notes.append("Removed \(text); no installed app depends on it any more.")
             }
         }
 

@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- uninstalling a tweak, or turning it off for an app, also takes back the `allow:<label>` rule and the
+  `dylib-override:…:deny:<label>` lines its install added for an app launchd starts under a label of its own
+  (siri ai as com.apple.campo), when no other app's injection depends on them. `--keep-rules` keeps them.
+- the ui smoke test rebuilds an app that is older than its sources instead of testing the old one.
 - `dw repo install <identifier> [--version X] [--from <index-url>]` installs a
   package from a saved repository index through the normal review: the highest
   listed version, or the one named. an older version than the installed one

@@ -7,7 +7,13 @@ APP="$ROOT/build/Dynject Workbench.app"
 REPORT="$ROOT/build/smoke-report"
 LIVE=/opt/dynject/etc/dynjectd.conf
 
-[ -x "$APP/Contents/MacOS/DynjectWorkbench" ] || "$ROOT/scripts/build-app.sh"
+# an app older than what it is built from would pass for code that isn't in it: build it again.
+BIN="$APP/Contents/MacOS/DynjectWorkbench"
+if [ ! -x "$BIN" ] || [ -n "$(find "$ROOT/Sources" "$ROOT/Resources" "$ROOT/TweakSDK" "$ROOT/Package.swift" \
+    "$ROOT/scripts/build-app.sh" -type f -newer "$BIN" -print -quit)" ]; then
+  echo "build/Dynject Workbench.app is missing or older than its sources; building it"
+  "$ROOT/scripts/build-app.sh"
+fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/dw-smoke.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
