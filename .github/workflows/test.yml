@@ -101,3 +101,30 @@ jobs:
           name: test-all-logs-${{ matrix.part }}
           path: .build/test-all/
           retention-days: 7
+
+  # the tweaks that moved to https://github.com/Nininunz/dynject-tweaks, built and run through their test
+  # hosts against this checkout's sdk: a change to TweakSDK that breaks one fails here, not a week later there.
+  # it runs beside the parts above and is shorter than they are.
+  moved-tweaks:
+    name: dynject-tweaks with this sdk
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: dynject-tweaks
+        uses: actions/checkout@v7
+        with:
+          repository: Nininunz/dynject-tweaks
+          path: .build/dynject-tweaks
+
+      - name: test-all
+        run: DYNJECT_SDK="$PWD/TweakSDK" .build/dynject-tweaks/test-all.sh
+
+      - name: upload logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-all-logs-moved-tweaks
+          path: .build/dynject-tweaks/.build/test-all/
+          retention-days: 7
