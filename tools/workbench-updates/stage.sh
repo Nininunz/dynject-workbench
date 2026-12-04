@@ -34,6 +34,15 @@ if git show-ref --verify --quiet "refs/tags/v$VERSION"; then
 fi
 OUT="$ROOT/build/workbench-update-stage/v$VERSION"
 [ ! -e "$OUT" ] || { echo "stage already exists: $OUT" >&2; exit 1; }
+
+# the ui smoke test is the only check that drives the built app, and ci does not run it. 0.1.30 shipped with a
+# sidebar that showed no selection because nothing looked. it runs here, before anything is signed or uploaded.
+if [ "${WORKBENCH_SKIP_SMOKE:-}" = 1 ]; then
+  echo 'warning: WORKBENCH_SKIP_SMOKE=1: staging without the ui smoke test' >&2
+else
+  ./scripts/ui-smoke-test.sh || { echo 'ui smoke test failed; nothing was staged' >&2; exit 1; }
+  [ -z "$(git status --porcelain)" ] || { echo 'the ui smoke test left changes in the checkout' >&2; exit 1; }
+fi
 mkdir -p "$(dirname "$OUT")"
 STAGE=$(mktemp -d "$ROOT/build/workbench-update-stage/.staging.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
