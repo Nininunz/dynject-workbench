@@ -23,6 +23,18 @@ concurrency:
 
 jobs:
   test-all:
+    # the suite in three parts on three machines (test-all --part), so a run takes as long as its longest part.
+    # swift and examples build the package and keep its build folder; tweaks compiles no swift and keeps nothing.
+    name: test-all (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: swift
+            fallback: build-v2- # the cache from before the split
+          - part: tweaks
+          - part: examples
+            fallback: build-v2-examples-
     # macOS 27, Xcode 27, arm64.
     runs-on: xcode-27
     timeout-minutes: 30
@@ -36,14 +48,17 @@ jobs:
       # current time, which would make swiftpm and build.sh rebuild everything anyway, so give tracked files
       # and folders their commit times after the cache is back.
       - name: build cache
+        if: matrix.part != 'tweaks'
         uses: actions/cache@v4
         with:
           path: |
             .build
             !.build/test-all
             Tweaks/SettingsLoader/build/obj
-          key: build-v2-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
-          restore-keys: build-v2-
+          key: build-v2-${{ matrix.part }}-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
+          restore-keys: |
+            build-v2-${{ matrix.part }}-
+            ${{ matrix.fallback }}
 
       - name: stable file times
         run: |
@@ -57,6 +72,7 @@ jobs:
           swift --version
 
       - name: bundled tweak versions
+        if: matrix.part == 'swift'
         run: python3 scripts/check-bundled-tweak-versions.py
 
       # a push or pull request runs only the steps its changed files can affect (test-all --changed).
@@ -76,8 +92,9 @@ jobs:
 
       - name: test-all
         run: |
-          case "$BASE" in ''|0000000*) scripts/test-all.sh ;; *) scripts/test-all.sh --changed "$BASE" ;; esac
+          case "$BASE" in ''|0000000*) scripts/test-all.sh --part "$PART" ;; *) scripts/test-all.sh --part "$PART" --changed "$BASE" ;; esac
         env:
+          PART: ${{ matrix.part }}
           BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.sha }}
           # the release build gets its own folder, or each debug build in the suite would undo it.
           BUILD_SCRATCH: ${{ github.workspace }}/.build/release-scratch
@@ -88,6 +105,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-all-logs
+          name: test-all-logs-${{ matrix.part }}
           path: .build/test-all/
           retention-days: 7

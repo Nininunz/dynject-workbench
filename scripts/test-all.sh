@@ -10,18 +10,21 @@
 #   scripts/test-all.sh --stop    stop at the first failure
 #   scripts/test-all.sh --changed <ref>   only the steps the files changed since <ref> can affect (CI uses this).
 #                                 a file it has no rule for, or a ref git can't diff, runs everything.
+#   scripts/test-all.sh --part <swift|tweaks|examples>   one third of the steps; CI runs the three side by side.
 #
 # never touched: /opt/dynject, the live config, real apps, the real agents and dynject.* keys.
 # logs: .build/test-all/<step>.log. exit 1 if anything failed.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOGS="$ROOT/.build/test-all"
-mode=default stop=0 base="" only=""
+mode=default stop=0 base="" only="" part=""
 while [ $# -gt 0 ]; do
   case $1 in
     --quick) mode=quick ;; --all) mode=all ;; --stop) stop=1 ;;
+    --part)
+      case ${2:-} in swift|tweaks|examples) part=$2; shift ;; *) echo "test-all: --part needs swift, tweaks or examples" >&2; exit 2 ;; esac ;;
     --changed) [ $# -ge 2 ] || { echo "test-all: --changed needs a ref" >&2; exit 2; }; base=$2; shift ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "test-all: unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -68,7 +71,7 @@ passed=0 failed=0 skipped=0 failures="" start=$(date +%s)
 finish() {
   echo
   if [ "$skipped" -gt 0 ]; then skip=", $skipped skipped (unchanged since $base)"; else skip=""; fi
-  echo "$passed passed, $failed failed$skip in $(( $(date +%s) - start ))s ($mode)"
+  echo "$passed passed, $failed failed$skip in $(( $(date +%s) - start ))s ($mode${part:+, $part})"
   [ "$failed" -eq 0 ] || { printf 'failed:%s\n' "$failures"; exit 1; }
   exit 0
 }
@@ -83,9 +86,20 @@ note() {
   esac
 }
 
+# The part a step belongs to (--part). Three of about the same length: the swift package and SettingsLoader, which
+# compiles the package's sources; the two big tweaks and their test hosts; the examples, the template and the rest.
+part_of() {
+  case $1 in
+    swift-test|app|settingsloader) echo swift ;;
+    menuloader*|inspector*) echo tweaks ;;
+    *) echo examples ;;
+  esac
+}
+
 # step <name> <command...>: runs it from the repo root, output to its log.
 step() {
   name=$1; shift
+  [ -z "$part" ] || [ "$(part_of "$name")" = "$part" ] || return 0
   case ${only:-" $name "} in *" $name "*) ;; *) skipped=$((skipped + 1)); return ;; esac
   log="$LOGS/$name.log"
   printf '%-22s ' "$name"
@@ -138,7 +152,7 @@ dev_once() {
   grep -q "unchanged, skipped" "$t/dev2.txt"
 }
 
-echo "test-all ($mode), logs in ${LOGS#"$ROOT"/}/"
+echo "test-all ($mode${part:+, $part}), logs in ${LOGS#"$ROOT"/}/"
 echo
 step swift-test        swift test
 step app               scripts/build-app.sh
