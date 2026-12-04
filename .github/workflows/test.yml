@@ -81,6 +81,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.sha }}
           # the release build gets its own folder, or each debug build in the suite would undo it.
           BUILD_SCRATCH: ${{ github.workspace }}/.build/release-scratch
+          # SettingsLoader for one architecture: enough to know it compiles and links.
+          SETTINGSLOADER_ARCHS: arm64
 
       - name: upload logs
         if: failure()
