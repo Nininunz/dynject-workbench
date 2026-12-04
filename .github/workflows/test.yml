@@ -29,12 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: swift
-            fallback: build-v2- # the cache from before the split
-          - part: tweaks
-          - part: examples
-            fallback: build-v2-examples-
+        part: [swift, tweaks, examples]
     # macOS 27, Xcode 27, arm64.
     runs-on: xcode-27
     timeout-minutes: 15
@@ -56,9 +51,7 @@ jobs:
             !.build/test-all
             Tweaks/SettingsLoader/build/obj
           key: build-v2-${{ matrix.part }}-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
-          restore-keys: |
-            build-v2-${{ matrix.part }}-
-            ${{ matrix.fallback }}
+          restore-keys: build-v2-${{ matrix.part }}-
 
       - name: stable file times
         run: |
