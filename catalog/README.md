@@ -1,7 +1,9 @@
 # dynject workbench example catalog
 
 this is the removable first-party default repository. it contains packages
-built from this project's example source. Workbench does not fetch it until
+built from this project's example source (TitleBadge) and from the tweaks in
+https://github.com/Nininunz/dynject-tweaks: pass a folder of that checkout to
+`add-package.sh` the same way. Workbench does not fetch it until
 the user checks indexes; its index and package metadata are unverified claims,
 and every install still uses the ordinary package review.
 
