@@ -3,6 +3,42 @@
   "name": "dynject workbench examples",
   "packages": [
     {
+      "identifier": "local.dynject.classicbattery",
+      "name": "Classic Battery",
+      "summary": "The menu bar battery as in older macOS: the percentage beside a thin-outline battery.",
+      "version": "0.2.0",
+      "url": "https://nininunz.github.io/dynject/packages/local.dynject.classicbattery-0.2.0.dwtweak",
+      "sha256": "0d85e3393b361b9d8da62bdb58b89a8261132c0374679e8f4ffa4f0d8dd1aaf9",
+      "size": 111124
+    },
+    {
+      "identifier": "local.dynject.notchpadding",
+      "name": "Notch Padding",
+      "summary": "Keeps menu bar items a set distance from the notch.",
+      "version": "0.1.0",
+      "url": "https://nininunz.github.io/dynject/packages/local.dynject.notchpadding-0.1.0.dwtweak",
+      "sha256": "527e7af33a2d14b7ba0938c7a47010a112020f0d9792fd1afc5c5f7d280b2fab",
+      "size": 78561
+    },
+    {
+      "identifier": "local.dynject.oledfinder",
+      "name": "OLED Finder",
+      "summary": "Pure black Finder browser windows. No settings: the colours are constants in OLEDFinder.m.",
+      "version": "0.1.0",
+      "url": "https://nininunz.github.io/dynject/packages/local.dynject.oledfinder-0.1.0.dwtweak",
+      "sha256": "af0341e8169b4de9ad2865fa3f9ba2ab193b9e1e086f33656ecb83d4716d878f",
+      "size": 98798
+    },
+    {
+      "identifier": "local.dynject.spotlightdrawer",
+      "name": "Spotlight Drawer",
+      "summary": "Sets the number of columns in Spotlight’s Apps grid.",
+      "version": "0.1.17",
+      "url": "https://nininunz.github.io/dynject/packages/local.dynject.spotlightdrawer-0.1.17.dwtweak",
+      "sha256": "9a74018e15d6112409bfc734f2abea02e1ee997cd256b974fa96ede3217cd78e",
+      "size": 56480
+    },
+    {
       "identifier": "local.dynject.titlebadge",
       "name": "Title Badge",
       "summary": "Proof-of-concept tweak: a badge in every window's titlebar. Uses only public AppKit API.",

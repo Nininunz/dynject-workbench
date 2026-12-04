@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,7 +24,13 @@ def entry(path: Path) -> dict:
                      if re.fullmatch(r"[^/]+/[^/]+\.workbench\.plist", item.filename)]
         if len(manifests) != 1 or manifests[0].file_size > 1_000_000:
             raise ValueError(f"expected one bounded package manifest: {path}")
-        manifest = plistlib.loads(archive.read(manifests[0]))
+        # macOS's plist parser accepts comments that Python's strict XML parser rejects ("--" inside one), and it is
+        # the parser dw uses: let it normalise the manifest first.
+        normalised = subprocess.run(["plutil", "-convert", "binary1", "-o", "-", "-"], input=archive.read(manifests[0]),
+                                    capture_output=True)
+        if normalised.returncode:
+            raise ValueError(f"unreadable manifest in {path}: {normalised.stderr.decode().strip()}")
+        manifest = plistlib.loads(normalised.stdout)
     identifier = manifest["identifier"]
     version = manifest["version"]
     if not isinstance(identifier, str) or not isinstance(version, str):

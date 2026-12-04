@@ -16,7 +16,7 @@ this is alpha. it injects code into your apps. if that worries you, stop here.
 screenshots
 -----------
 
-OLEDFinder, the example tweak: pure black finder, stock glass titlebar.
+OLEDFinder, a tweak from https://github.com/Nininunz/dynject-tweaks: pure black finder, stock glass titlebar.
 
 ![OLEDFinder](docs/screenshots/oledfinder.png)
 
@@ -179,11 +179,8 @@ what's in the box
 - DynjectBridge: tweaks in sandboxed apps ask a user agent to set their settings, post
   notifications, open declared links. narrow, declared in the manifest. docs/bridge.md.
 - TitleBadge: example tweak with every kind of setting. Examples/TitleBadge.
-- OLEDFinder: example tweak, pure black finder windows, hooks, no settings. Examples/OLEDFinder.
-- NotchPadding: example tweak in MenuBarAgent, keeps the menu bar's contents a set distance
-  from the notch. Examples/NotchPadding.
-- ClassicBattery: example tweak in ControlCenter, the menu bar battery as in older macOS, with
-  live settings. Examples/ClassicBattery.
+- more tweaks, in a repository of their own: Spotlight Drawer, ClassicBattery, NotchPadding
+  and OLEDFinder. https://github.com/Nininunz/dynject-tweaks
 
 
 where to go next

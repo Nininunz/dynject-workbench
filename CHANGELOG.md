@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- the example tweaks Spotlight Drawer, ClassicBattery, NotchPadding and OLEDFinder moved to a repository
+  of their own, with their history: https://github.com/Nininunz/dynject-tweaks. TitleBadge stays as the
+  sdk's example. installed copies are untouched.
 - uninstalling a tweak, or turning it off for an app, also takes back the `allow:<label>` rule and the
   `dylib-override:…:deny:<label>` lines its install added for an app launchd starts under a label of its own
   (siri ai as com.apple.campo), when no other app's injection depends on them. `--keep-rules` keeps them.
