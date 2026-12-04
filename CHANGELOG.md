@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+
+0.1.34 (2026-12-04)
+-------------------
+
 - an engine with the build gate starts nothing on a macOS build it was not tested on. Workbench now
   says so ("paused: macOS changed", with both build names) in the sidebar, on the Daemon page and in
   `dw doctor`, instead of "did not start". the Daemon page has "Run on Build … Anyway…": after a
