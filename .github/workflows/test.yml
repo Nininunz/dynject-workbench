@@ -39,7 +39,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the tweak-version check compares with the last release tag
 
@@ -49,7 +49,7 @@ jobs:
       # and folders their commit times after the cache is back.
       - name: build cache
         if: matrix.part != 'tweaks'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             .build
@@ -103,7 +103,7 @@ jobs:
 
       - name: upload logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-all-logs-${{ matrix.part }}
           path: .build/test-all/
