@@ -7,6 +7,9 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- fixed: in 0.1.30 the sidebar no longer highlighted the selected page. the new update count on the
+  Tweaks item was attached outside the row's selection tag.
+
 
 0.1.30 (2026-12-03)
 -------------------
