@@ -9,6 +9,9 @@
 #
 # The tweak links Workbench's own manifest and settings code (Sources/DynjectCore) and settings controls
 # (Sources/DynjectSettingsUI), compiled here per architecture into build/obj/<arch> and reused while unchanged.
+#
+# SETTINGSLOADER_ARCHS (e.g. "arm64") builds fewer architectures. CI sets it, to check that the tweak compiles in a
+# third of the work. a tweak to install or ship needs all three: leave it unset.
 set -eu
 export ZERO_AR_DATE=1
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +23,7 @@ SWIFTC=$(xcrun -find swiftc)
 OUT="$DIR/build"
 APP="$OUT/SettingsLoader.app"
 APPEX="$APP/Contents/Extensions/Tweaks.appex"
-ARCHS="x86_64 arm64 arm64e"
+ARCHS=${SETTINGSLOADER_ARCHS:-x86_64 arm64 arm64e}
 
 case "${1:-release}" in
   release) ;;

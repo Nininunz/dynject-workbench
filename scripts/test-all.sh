@@ -8,26 +8,67 @@
 #   scripts/test-all.sh --all     also respring-e2e, bridge-e2e and the ui smoke test. those open test apps, load
 #                                 a temporary agent and drive workbench's ui (accessibility permission).
 #   scripts/test-all.sh --stop    stop at the first failure
+#   scripts/test-all.sh --changed <ref>   only the steps the files changed since <ref> can affect (CI uses this).
+#                                 a file it has no rule for, or a ref git can't diff, runs everything.
 #
 # never touched: /opt/dynject, the live config, real apps, the real agents and dynject.* keys.
 # logs: .build/test-all/<step>.log. exit 1 if anything failed.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOGS="$ROOT/.build/test-all"
-mode=default stop=0
-for a in "$@"; do
-  case $a in
+mode=default stop=0 base="" only=""
+while [ $# -gt 0 ]; do
+  case $1 in
     --quick) mode=quick ;; --all) mode=all ;; --stop) stop=1 ;;
-    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "test-all: unknown option $a (see --help)" >&2; exit 2 ;;
+    --changed) [ $# -ge 2 ] || { echo "test-all: --changed needs a ref" >&2; exit 2; }; base=$2; shift ;;
+    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "test-all: unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
+  shift
 done
+
+# --changed: which steps the changed files can affect, as " name name " in $only ("" runs everything).
+# the swift package's steps also cover the tweak manifests and sources the unit tests read, and the dw the
+# template steps drive. anything without a rule here (TweakSDK, scripts, the workflow) runs the lot.
+pick() { for s in "$@"; do only="$only$s "; done; }
+select_steps() {
+  files=$(git -C "$ROOT" diff --name-only "$base" HEAD 2>/dev/null) || { echo "test-all: can't diff $base, running everything"; return; }
+  only=" "
+  package="swift-test app settingsloader template template-host dev-once"
+  oldifs=$IFS; IFS='
+'
+  for f in $files; do
+    IFS=$oldifs
+    case $f in
+      *.md|docs/*|updates/*|tools/*|LICENSE*|.gitignore) ;;
+      Package.swift|Package.resolved|Sources/*|Resources/*|Tests/Dynject*|scripts/build-app.sh)
+        # shellcheck disable=SC2086
+        pick $package ;;
+      Tweaks/MenuLoader/*) pick swift-test menuloader menuloader-host ;;
+      Tweaks/SettingsLoader/*) pick swift-test settingsloader ;;
+      Tweaks/Inspector/*) pick swift-test inspector inspector-host ;;
+      Examples/OLEDFinder/*) pick swift-test oledfinder oledfinder-host ;;
+      Examples/TitleBadge/*) pick swift-test titlebadge titlebadge-host ;;
+      Examples/NotchPadding/*) pick swift-test notchpadding notchpadding-host ;;
+      Examples/ClassicBattery/*) pick swift-test classicbattery classicbattery-host ;;
+      Examples/*) pick swift-test ;;
+      Tests/ImportHost/*) pick imports-host ;;
+      Tests/HooksHost/*) pick hooks-host ;;
+      Tests/InlineHost/*) pick inline-host ;;
+      Tests/CrashHost/*) pick crash-host ;;
+      *) echo "test-all: $f has no rule, running everything"; only=""; return ;;
+    esac
+  done
+  IFS=$oldifs
+}
+[ -z "$base" ] || select_steps
 rm -rf "$LOGS"; mkdir -p "$LOGS"
-passed=0 failed=0 failures="" start=$(date +%s)
+passed=0 failed=0 skipped=0 failures="" start=$(date +%s)
 
 finish() {
   echo
-  echo "$passed passed, $failed failed in $(( $(date +%s) - start ))s ($mode)"
+  if [ "$skipped" -gt 0 ]; then skip=", $skipped skipped (unchanged since $base)"; else skip=""; fi
+  echo "$passed passed, $failed failed$skip in $(( $(date +%s) - start ))s ($mode)"
   [ "$failed" -eq 0 ] || { printf 'failed:%s\n' "$failures"; exit 1; }
   exit 0
 }
@@ -45,6 +86,7 @@ note() {
 # step <name> <command...>: runs it from the repo root, output to its log.
 step() {
   name=$1; shift
+  case ${only:-" $name "} in *" $name "*) ;; *) skipped=$((skipped + 1)); return ;; esac
   log="$LOGS/$name.log"
   printf '%-22s ' "$name"
   t0=$(date +%s)

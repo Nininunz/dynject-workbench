@@ -10,9 +10,12 @@ on:
     paths-ignore: ['updates/**']
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1' # every monday, the whole suite: catches a step the --changed rules should have picked
 
 permissions:
   contents: read
+  actions: read # to find the last run that passed
 
 concurrency:
   group: test-${{ github.ref }}
@@ -28,6 +31,25 @@ jobs:
         with:
           fetch-depth: 0 # the tweak-version check compares with the last release tag
 
+      # the suite compiles the same sources debug, release and again for SettingsLoader; from scratch that is
+      # most of the run. keep the build folders between runs. a fresh checkout stamps every file with the
+      # current time, which would make swiftpm and build.sh rebuild everything anyway, so give tracked files
+      # and folders their commit times after the cache is back.
+      - name: build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            !.build/test-all
+            Tweaks/SettingsLoader/build/obj
+          key: build-v2-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
+          restore-keys: build-v2-
+
+      - name: stable file times
+        run: |
+          mkdir -p .build
+          python3 scripts/ci-restore-mtimes.py
+
       - name: toolchain
         run: |
           sw_vers
@@ -37,8 +59,30 @@ jobs:
       - name: bundled tweak versions
         run: python3 scripts/check-bundled-tweak-versions.py
 
+      # a push or pull request runs only the steps its changed files can affect (test-all --changed).
+      # a push compares with the last commit on the branch whose run passed, not with the push before it, so a
+      # failure stays red until a later push fixes it. a manual or scheduled run, or a branch with no passing
+      # run yet, runs everything.
+      - name: last passing commit
+        id: base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow test.yml --branch "$GITHUB_REF_NAME" \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""' || true)
+          echo "last passing commit: ${sha:-none}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: test-all
-        run: scripts/test-all.sh
+        run: |
+          case "$BASE" in ''|0000000*) scripts/test-all.sh ;; *) scripts/test-all.sh --changed "$BASE" ;; esac
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.sha }}
+          # the release build gets its own folder, or each debug build in the suite would undo it.
+          BUILD_SCRATCH: ${{ github.workspace }}/.build/release-scratch
+          # SettingsLoader for one architecture: enough to know it compiles and links.
+          SETTINGSLOADER_ARCHS: arm64
 
       - name: upload logs
         if: failure()
