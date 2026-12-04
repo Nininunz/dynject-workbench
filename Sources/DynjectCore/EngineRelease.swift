@@ -335,11 +335,15 @@ public enum EngineRelease {
                             configSHA256: configHash, detail: "signed receipt and installed files match")
     }
 
+    /// `workbenchVersion` is the app or `dw` doing the review. The root installer passes nil: it is replaced by
+    /// hand and rarely, so it answers for the signed format (`formatVersion`), not for a Workbench release number.
     public static func plan(_ package: Package, installation: Installation, currentBuild: String,
-                            workbenchVersion: SemanticVersion) throws -> String {
+                            workbenchVersion: SemanticVersion?) throws -> String {
         let manifest = package.manifest
         guard manifest.macOSBuild == currentBuild else { throw refuse("package targets macOS build \(manifest.macOSBuild), current build is \(currentBuild)") }
-        guard workbenchVersion >= manifest.minimumWorkbenchVersion else { throw refuse("package requires Workbench \(manifest.minimumWorkbenchVersion)") }
+        if let workbenchVersion, workbenchVersion < manifest.minimumWorkbenchVersion {
+            throw refuse("package requires Workbench \(manifest.minimumWorkbenchVersion); this is \(workbenchVersion)")
+        }
         if installation.state == .managed, let installed = installation.version, manifest.version <= installed {
             throw refuse("package version \(manifest.version) is not newer than installed \(installed)")
         }

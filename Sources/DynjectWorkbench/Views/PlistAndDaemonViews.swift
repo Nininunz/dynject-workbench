@@ -329,6 +329,11 @@ struct EngineUpdateSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let problem = review.helperProblem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).textSelection(.enabled)
+                    .accessibilityIdentifier("engine-helper-problem")
+            }
             if review.needsMigration {
                 Toggle("I reviewed the current engine hashes and approve this migration", isOn: $migrationApproved)
                     .accessibilityIdentifier("approve-engine-migration")
@@ -347,7 +352,8 @@ struct EngineUpdateSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(model.engineUpdates.isBusy || model.hasUnsavedConfig || model.isWriting ||
-                          model.isInstallingTweak || (review.needsMigration && !migrationApproved))
+                          model.isInstallingTweak || review.helperProblem != nil ||
+                          (review.needsMigration && !migrationApproved))
                 .accessibilityIdentifier("install-engine")
             }
         }

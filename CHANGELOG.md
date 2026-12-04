@@ -7,6 +7,14 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- the root engine installer helper now has its own installer version and no longer compares an
+  engine package's minimum Workbench version with the Workbench it was built from. a helper
+  installed once and left alone had been refusing newer engines ("package requires Workbench
+  0.1.18") that the app itself accepted. Workbench and `dw` still check that minimum. the helper
+  on a Mac has to be replaced once with the reviewed bootstrap to get this; until then the
+  install sheet and `dw engine status` say the helper is older than needed, before any
+  administrator prompt.
+
 - when dynjectd isn't running, Workbench says why where it can: stopped on request, stopped by
   macOS for not answering a launch in time, crashed, did not start, or nothing to inject (the
   config lists no dylib). it reads this from the engine's log and from crash reports macOS

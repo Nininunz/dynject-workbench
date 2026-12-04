@@ -219,7 +219,7 @@ public enum EngineInstallTransaction {
     /// `restartAndCheck` receives a verified helper path, the old config hash, and whether the
     /// previous installation was missing. It runs after commit and rollback.
     public static func apply(packageDirectory: String, paths: Paths, publicKey: Data,
-                             allowMigration: Bool, workbenchVersion: SemanticVersion,
+                             allowMigration: Bool, workbenchVersion: SemanticVersion?,
                              expectedManifestSHA256: String? = nil,
                              expectedInstallationFingerprint: String? = nil,
                              preflight: (String) throws -> Void,
@@ -236,7 +236,7 @@ public enum EngineInstallTransaction {
     /// The transaction fixture is pinned to one signed build; CI may run on another build.
     /// The public entry point always supplies the machine's actual build.
     static func apply(packageDirectory: String, paths: Paths, publicKey: Data,
-                      allowMigration: Bool, workbenchVersion: SemanticVersion,
+                      allowMigration: Bool, workbenchVersion: SemanticVersion?,
                       expectedManifestSHA256: String? = nil,
                       expectedInstallationFingerprint: String? = nil,
                       preflight: (String) throws -> Void,

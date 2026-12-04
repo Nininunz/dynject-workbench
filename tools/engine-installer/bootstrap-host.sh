@@ -26,7 +26,23 @@ install -o root -g wheel -m 700 "$source" "$staged"
   echo 'staged helper digest differs from reviewed digest' >&2; exit 1
 }
 codesign --verify --strict "$staged" || { echo 'staged helper code signature invalid' >&2; exit 1; }
+# the helper cannot be read without root, so its installer version goes in a readable record beside it.
+# only the staged copy, whose digest was just checked, is asked.
+reported=$("$staged" --version 2>/dev/null) || reported=
+[[ "$reported" =~ ^dynject-engine-install\ ([0-9]{1,6})$ ]] || {
+  echo 'helper does not report an installer version' >&2; exit 1
+}
+installer=${BASH_REMATCH[1]}
+record="$target.info"
+rm -f "$record"
 mv -f "$staged" "$target"
 [ "$(stat -f '%u:%g:%Lp' "$target")" = '0:0:700' ] || { echo 'protected helper owner or mode invalid' >&2; exit 1; }
 [ "$(shasum -a 256 "$target" | cut -d ' ' -f 1)" = "$expected" ] || { echo 'installed helper digest differs from reviewed digest' >&2; exit 1; }
-echo "OK: protected host helper digest $expected"
+staged_record="$record.new.$$"
+trap 'rm -f "$staged" "$staged_record"' EXIT
+printf 'installer=%s\nsha256=%s\n' "$installer" "$expected" > "$staged_record"
+chown root:wheel "$staged_record"
+chmod 644 "$staged_record"
+mv -f "$staged_record" "$record"
+[ "$(stat -f '%u:%g:%Lp' "$record")" = '0:0:644' ] || { echo 'helper record owner or mode invalid' >&2; exit 1; }
+echo "OK: protected host helper digest $expected, installer version $installer"

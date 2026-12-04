@@ -12,6 +12,8 @@ struct EngineUpdateReview: Identifiable, Sendable {
     let currentHashes: [String: String]
     let needsMigration: Bool
     let downloaded: Bool
+    /// Why the root helper cannot run this install, known before the administrator prompt.
+    let helperProblem: String?
 }
 
 /// The app uses the same package verifier and one-shot root helper as `dw`.
@@ -105,7 +107,8 @@ final class EngineUpdateModel {
             version: package.manifest.version, manifestSHA256: package.manifestSHA256,
             currentFingerprint: EngineRelease.installationFingerprint(current),
             currentHashes: current.hashes,
-            needsMigration: [.modified, .unmanaged].contains(current.state), downloaded: downloaded)
+            needsMigration: [.modified, .unmanaged].contains(current.state), downloaded: downloaded,
+            helperProblem: EngineInstallAuthorization.helperState().problem)
     }
 
     func installReviewed(_ approved: EngineUpdateReview, onSuccess: @escaping @MainActor () -> Void) {
