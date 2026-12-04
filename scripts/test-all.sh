@@ -10,7 +10,8 @@
 #   scripts/test-all.sh --stop    stop at the first failure
 #   scripts/test-all.sh --changed <ref>   only the steps the files changed since <ref> can affect (CI uses this).
 #                                 a file it has no rule for, or a ref git can't diff, runs everything.
-#   scripts/test-all.sh --part <swift|tweaks|template>   one third of the steps; CI runs the three side by side.
+#   scripts/test-all.sh --part <swift|app|settingsloader|tweaks|template>   one part of the steps; CI runs the
+#                                 five side by side.
 #
 # never touched: /opt/dynject, the live config, real apps, the real agents and dynject.* keys.
 # logs: .build/test-all/<step>.log. exit 1 if anything failed.
@@ -22,9 +23,9 @@ while [ $# -gt 0 ]; do
   case $1 in
     --quick) mode=quick ;; --all) mode=all ;; --stop) stop=1 ;;
     --part)
-      case ${2:-} in swift|tweaks|template) part=$2; shift ;; *) echo "test-all: --part needs swift, tweaks or template" >&2; exit 2 ;; esac ;;
+      case ${2:-} in swift|app|settingsloader|tweaks|template) part=$2; shift ;; *) echo "test-all: --part needs swift, app, settingsloader, tweaks or template" >&2; exit 2 ;; esac ;;
     --changed) [ $# -ge 2 ] || { echo "test-all: --changed needs a ref" >&2; exit 2; }; base=$2; shift ;;
-    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "test-all: unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -84,12 +85,15 @@ note() {
   esac
 }
 
-# The part a step belongs to (--part). Three of about the same length: the swift package and SettingsLoader, which
-# compiles the package's sources; the two big tweaks and their test hosts; the example tweak, the `dw new` template
-# (it builds dw) and the sdk's own hosts.
+# The part a step belongs to (--part). The unit tests, the app and SettingsLoader each compile the package's sources
+# their own way (debug, release, per architecture), about three minutes apiece after a change to DynjectCore, so
+# each is a part of its own. then the two big tweaks and their test hosts; and the example tweak, the `dw new`
+# template (it builds dw) and the sdk's own hosts.
 part_of() {
   case $1 in
-    swift-test|app|settingsloader) echo swift ;;
+    swift-test) echo swift ;;
+    app) echo app ;;
+    settingsloader) echo settingsloader ;;
     menuloader*|inspector*) echo tweaks ;;
     *) echo template ;;
   esac
