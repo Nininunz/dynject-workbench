@@ -60,7 +60,7 @@ jobs:
         run: scripts/test-all.sh
 
       - name: upload logs
-        if: failure()
+        if: always() # temporary: to see what a warm run still compiles
         uses: actions/upload-artifact@v4
         with:
           name: test-all-logs
