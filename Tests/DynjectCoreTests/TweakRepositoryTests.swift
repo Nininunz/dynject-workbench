@@ -96,6 +96,17 @@ final class TweakRepositoryTests: XCTestCase {
         }
         // An update is only offered from an index that could be installed from.
         let behind = ["org.example.clock": SemanticVersion("1.0.0")!]
+        // Update All names a tweak whose only newer version is in an expired index as blocked, with the reason.
+        var alone = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("alone.json"), seedDefaultCatalog: false, keys: keys)
+        try alone.add(url)
+        let aloneSignature = try statement(two, 4)
+        try alone.refresh(fetcher: { asked, _ in asked.absoluteString.hasSuffix(".sig") ? aloneSignature : two }, now: now)
+        let stale = alone.updateStatuses(installed: behind, now: later)
+        XCTAssertEqual(stale.map(\.kind), [.blocked])
+        XCTAssertTrue(stale.first?.notes.first.map { $0.contains("1.1.0") && $0.contains("expired") } ?? false, "\(stale)")
+        XCTAssertEqual(alone.updateStatuses(installed: behind, now: now).map(\.kind), [.available])
+        // With the unpinned repository listing the same version, that offer is usable and wins.
+        XCTAssertEqual(store.updateStatuses(installed: behind, now: later).map(\.kind), [.available])
         func offered(_ date: Date) -> [String] {
             store.updates(installed: behind, now: date).flatMap { [$0.repositoryURL] + $0.otherSources }.map(\.absoluteString)
         }
@@ -382,6 +393,47 @@ final class TweakRepositoryTests: XCTestCase {
         XCTAssertEqual(updates.count, 1)
         XCTAssertEqual(([updates[0].repositoryURL] + updates[0].otherSources).map(\.absoluteString), [one, two])
         XCTAssertTrue(store.updates(installed: [:]).isEmpty)
+    }
+
+    /// Update All's view of the same indexes: an offer, an offer that needs a source, or the reason there is none.
+    func testUpdateStatusesKeepAUsableOfferAndSayWhatWasLeftOut() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-status-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let one = "https://example.net/index.json", two = "https://example.org/index.json"
+        func versioned(_ version: String, id: String) -> [String: Any] {
+            var e = entry()
+            e["identifier"] = id
+            e["version"] = version
+            e["url"] = "https://example.org/tweaks/\(id)-\(version).dwtweak"
+            return e
+        }
+        var store = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("subscriptions.json"))
+        try store.add(one)
+        try store.add(two)
+        let first = try index([versioned("1.1.0", id: "a"), versioned("1.1.0", id: "tie"), versioned("3.0.0", id: "current")])
+        let second = try index([versioned("2.0.0-beta.1", id: "a"), versioned("1.1.0", id: "tie"),
+                                versioned("2.0.0-rc.1", id: "pre"), versioned("9.0.0", id: "absent")])
+        try store.refresh(fetcher: { url, _ in url.absoluteString == one ? first : second })
+        let v1 = SemanticVersion("1.0.0")!
+        let statuses = store.updateStatuses(installed: ["a": v1, "tie": v1, "pre": v1, "current": SemanticVersion("3.0.0")!])
+        XCTAssertEqual(statuses.map(\.identifier), ["a", "pre", "tie"])
+
+        // A stable update stays available under a prerelease that isn't enabled, and the note says so.
+        XCTAssertEqual(statuses[0].kind, .available)
+        XCTAssertEqual(statuses[0].update?.entry.version, SemanticVersion("1.1.0"))
+        XCTAssertEqual(statuses[0].notes.count, 1)
+        XCTAssertTrue(statuses[0].notes[0].contains("2.0.0-beta.1") && statuses[0].notes[0].contains(two), statuses[0].notes[0])
+        // Only a prerelease: nothing to offer, with the reason.
+        XCTAssertEqual(statuses[1].kind, .blocked)
+        XCTAssertNil(statuses[1].update)
+        XCTAssertTrue(statuses[1].notes[0].contains("prereleases are off"), statuses[1].notes[0])
+        // Two repositories list the same top version: an offer, with the choice left open.
+        XCTAssertEqual(statuses[2].kind, .needsSourceChoice)
+        XCTAssertEqual(statuses[2].update?.otherSources.count, 1)
+        XCTAssertTrue(statuses[2].notes.isEmpty)
+
+        try store.setPrereleases(true, for: two)
+        XCTAssertEqual(store.updateStatuses(installed: ["a": v1])[0].update?.entry.version, SemanticVersion("2.0.0-beta.1"))
     }
 
     func testUpdateCandidatesRespectInstalledVersionAndPrereleaseChoice() throws {

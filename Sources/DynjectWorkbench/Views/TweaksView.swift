@@ -12,10 +12,32 @@ struct TweaksView: View {
     /// contacts a repository until that button is pressed.
     @ViewBuilder private func updatesStrip(_ updates: [TweakRepositorySubscriptions.Update]) -> some View {
         let repositories = model.repositories
+        let statuses = model.tweakUpdateStatuses
+        let ready = statuses.filter { $0.kind == .available }.count
+        let blocked = statuses.filter { $0.kind == .blocked }
         if !updates.isEmpty {
-            Text(updates.count == 1 ? "1 update available" : "\(updates.count) updates available")
-                .font(.caption.weight(.semibold))
-                .accessibilityIdentifier("tweak-updates-count")
+            HStack(spacing: 6) {
+                Text(updates.count == 1 ? "1 update available" : "\(updates.count) updates available")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityIdentifier("tweak-updates-count")
+                Spacer(minLength: 0)
+                if ready >= 2 {
+                    Button("Update All…") { Task { await model.beginUpdateAll() } }
+                        .controlSize(.small)
+                        .disabled(model.installBlocker != nil || model.isDownloadingRepositoryPackage || repositories.isChecking)
+                        .help(model.installBlocker ?? "Download and check \(ready) updates, then review them together. One administrator prompt.")
+                        .accessibilityIdentifier("tweak-update-all")
+                }
+            }
+        }
+        if !blocked.isEmpty {
+            Text(blocked.count == 1 ? "1 tweak has a newer version that can't be installed now"
+                                    : "\(blocked.count) tweaks have newer versions that can't be installed now")
+                .font(.caption2).foregroundStyle(.secondary)
+                .help(blocked.map { "\($0.identifier): " + $0.notes.joined(separator: "; ") }.joined(separator: "\n"))
+                .accessibilityIdentifier("tweak-updates-blocked")
+        }
+        if !updates.isEmpty {
             ForEach(updates, id: \.entry.identifier) { update in
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -136,6 +158,9 @@ struct TweaksView: View {
         }
         .sheet(item: Binding(get: { model.uninstallReview }, set: { model.uninstallReview = $0 })) { r in
             UninstallTweakSheet(model: model, review: r)
+        }
+        .sheet(item: Binding(get: { model.batchReview }, set: { model.batchReview = $0 })) { r in
+            UpdateAllSheet(model: model, review: r)
         }
         .sheet(item: Binding(get: { model.approvalReview }, set: { model.approvalReview = $0 })) { r in
             ApproveTweaksSheet(model: model, review: r)

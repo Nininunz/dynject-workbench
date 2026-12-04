@@ -74,6 +74,7 @@ struct SmokeTest {
 
         await repositoryScenario()
         await updateScenario()
+        await updateAllScenario()
 
         // Finder: configured in the fixture.
         model.section = .injection
@@ -323,6 +324,117 @@ struct SmokeTest {
         cache([one: index("1.0.0"), two: index("1.0.0")])
         let cleared = await wait { model.tweakUpdates.isEmpty }
         _ = check("no update at the listed version", cleared, "updates=\(model.tweakUpdates.count)")
+    }
+
+    /// Update All: two installed fixture tweaks, two real packages built here, one cached index, and a transport
+    /// that hands the packages over locally. Reaches the batch review through the real size, hash and identity
+    /// checks, then cancels: nothing is written.
+    func updateAllScenario() async {
+        guard let locations = model.tweakInstallLocations else {
+            record("update all scenario", false, "no install locations in this launch")
+            return
+        }
+        let fm = FileManager.default
+        let repo = "https://catalog.example.org/batch.json"
+        let work = fm.temporaryDirectory.appendingPathComponent("dw-smoke-batch-\(UUID().uuidString)")
+        let names = ["SmokeOne", "SmokeTwo"]
+        func id(_ name: String) -> String { "org.example." + name.lowercased() }
+        func installedDylib(_ name: String) -> String { (locations.dylibFileDirectory as NSString).appendingPathComponent("lib\(name).dylib") }
+        func installedManifest(_ name: String) -> String { (locations.manifestsDirectory as NSString).appendingPathComponent("\(name).workbench.plist") }
+        // The smallest thing the installer accepts as a dylib: three 64-bit slices, each with a signature command.
+        func build(_ tag: String) -> Data {
+            func le(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.littleEndian, Array.init) }
+            func be(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.bigEndian, Array.init) }
+            let cpus: [(UInt32, UInt32)] = [(0x0100_0007, 3), (0x0100_000C, 0), (0x0100_000C, 0x8000_0002)]
+            var out = be(0xCAFE_BABE) + be(UInt32(cpus.count))
+            for (i, c) in cpus.enumerated() { out += be(c.0) + be(c.1) + be(UInt32(4096 * (i + 1))) + be(64) + be(12) }
+            for (i, c) in cpus.enumerated() {
+                out += [UInt8](repeating: 0, count: 4096 * (i + 1) - out.count)
+                out += le(0xFEED_FACF) + le(c.0) + le(c.1) + le(6) + le(1) + le(16) + le(0) + le(0) + le(0x1D) + le(16) + le(0) + le(0)
+            }
+            return Data(out + Array(tag.utf8))
+        }
+        func manifest(_ name: String, _ version: String) -> Data {
+            let plist: [String: Any] = ["formatVersion": 1, "identifier": id(name), "name": name, "summary": "a fixture update",
+                                        "version": version, "dylib": "/opt/dynject/lib/tweaks/lib\(name).dylib"]
+            return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? Data()
+        }
+        defer {
+            for name in names {
+                try? fm.removeItem(atPath: installedManifest(name))
+                try? fm.removeItem(atPath: installedDylib(name))
+            }
+            try? fm.removeItem(at: work)
+            for subscription in model.repositories.subscriptions { model.repositories.remove(subscription.url) }
+            model.repositoryPackageOpener = { try TweakRepositoryPackage.open($0, from: $1) }
+            model.batchReview = nil
+            model.loadTweaks()
+            model.banner = nil
+            model.section = .tweaks
+        }
+        try? fm.createDirectory(atPath: locations.dylibFileDirectory, withIntermediateDirectories: true)
+        try? fm.createDirectory(atPath: locations.manifestsDirectory, withIntermediateDirectories: true)
+        var local: [String: String] = [:], entries: [[String: Any]] = [], packError = ""
+        for name in names {
+            fm.createFile(atPath: installedDylib(name), contents: build("\(name)-1.0.0"))
+            try? manifest(name, "1.0.0").write(to: URL(fileURLWithPath: installedManifest(name)))
+            let folder = work.appendingPathComponent(name)
+            try? fm.createDirectory(at: folder.appendingPathComponent("build"), withIntermediateDirectories: true)
+            try? manifest(name, "1.1.0").write(to: folder.appendingPathComponent("\(name).workbench.plist"))
+            try? build("\(name)-1.1.0").write(to: folder.appendingPathComponent("build/lib\(name).dylib"))
+            do {
+                let packed = try TweakPackage.pack(folder: folder.path, outputDirectory: work.path)
+                let size = ((try? fm.attributesOfItem(atPath: packed.path))?[.size] as? NSNumber)?.intValue ?? 0
+                local[id(name)] = packed.path
+                entries.append(["identifier": id(name), "name": name, "summary": "a fixture update", "version": "1.1.0",
+                                "url": "https://packages.example.org/\(name.lowercased())-1.1.0.dwtweak",
+                                "sha256": packed.sha256, "size": size])
+            } catch { packError = error.localizedDescription }
+        }
+        guard check("update all: fixture packages built", local.count == names.count, packError) else { return }
+        let packages = local
+        model.repositoryPackageOpener = { entry, url in
+            try TweakRepositoryPackage.open(entry, from: url, stagingRoot: TweakPackage.defaultStagingRoot) { _, _, file in
+                guard let path = packages[entry.identifier] else { throw TweakRepository.Failure.refused("no fixture package") }
+                try FileManager.default.copyItem(atPath: path, toPath: file.path)
+            }
+        }
+        model.loadTweaks()
+        model.repositories.add(repo, includePrereleases: false)
+        _ = await wait { model.repositories.subscriptions.count == 1 }
+        if var store = try? TweakRepositorySubscriptions(file: model.env.repositoryStoreFile) {
+            let index = (try? JSONSerialization.data(withJSONObject: ["formatVersion": 1, "name": "smoke batch", "packages": entries])) ?? Data()
+            try? store.refresh(fetcher: { _, _ in index })
+            model.repositories.reload()
+        }
+        let ready = await wait { model.tweakUpdateStatuses.filter { $0.kind == .available }.count == 2 }
+        model.section = .tweaks
+        let button = await wait { await AXSelf.exists("tweak-update-all") }
+        _ = check("Update All is offered for two updates", ready && button,
+                  "statuses=\(model.tweakUpdateStatuses.map { "\($0.identifier):\($0.kind)" })")
+        model.banner = nil
+        let pressed = await pressWhenReady("tweak-update-all")
+        let opened = await wait(15) { model.batchReview != nil || model.banner != nil }
+        let review = model.batchReview
+        let plan = review?.plan
+        _ = check("both packages pass their checks and are planned together",
+                  pressed && opened && plan?.items.count == 2 && plan?.isRefused == false && review?.error == nil
+                  && plan?.configNew != nil && review?.skipped.isEmpty == true,
+                  "items=\(plan?.items.count ?? -1) error=\(review?.error ?? "-") banner=\(model.banner?.title ?? "-") \(model.banner?.detail ?? "")"
+                  + " refusals=\(plan?.items.flatMap { $0.plan.compatibility.refusals.map(\.message) } ?? [])")
+        let sheet = await wait { await AXSelf.exists("batch-confirm") }
+        _ = check("batch review sheet", sheet, "")
+        await settle()
+        snapshot("update-all")
+        // cacheDisplay can't render a sheet's backing, so there is no snapshot of it. DW_SMOKE_HOLD keeps it open
+        // for that many seconds so it can be captured from outside.
+        if let hold = ProcessInfo.processInfo.environment["DW_SMOKE_HOLD"].flatMap(Double.init) {
+            try? await Task.sleep(nanoseconds: UInt64(hold * 1_000_000_000))
+        }
+        _ = await pressWhenReady("batch-cancel")
+        let closed = await wait { model.batchReview == nil }
+        let untouched = names.allSatisfy { fm.contents(atPath: installedDylib($0)) == build("\($0)-1.0.0") }
+        _ = check("cancelling the batch writes nothing", closed && untouched, "closed=\(closed) untouched=\(untouched)")
     }
 
     /// PreferenceLoader-style settings: global switch, per-app override, apply command, revert.

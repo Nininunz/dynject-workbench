@@ -61,6 +61,10 @@ final class TweakRepositoriesModel {
         store?.updates(installed: installed) ?? []
     }
 
+    func updateStatuses(installed: [String: SemanticVersion]) -> [TweakRepositorySubscriptions.UpdateStatus] {
+        store?.updateStatuses(installed: installed) ?? []
+    }
+
     /// The last time any repository's index was fetched, for "checked …" beside a Check button.
     var lastChecked: Date? { subscriptions.compactMap(\.lastSuccess).max() }
 

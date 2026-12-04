@@ -208,15 +208,56 @@ is checked again.
 
 in Workbench the Tweaks page shows the updates above the tweak list with an Update… button each and the
 Check for Updates button; the tweak's own page has "Update to vX…", and the sidebar's Tweaks item shows
-the count. `dw tweak update` prints the same list; `dw tweak update <id>...` or `--all` applies them and
-takes the `dw tweak install` options (`--dry-run` prints the plan only).
+the count. `dw tweak update` prints the same list; `dw tweak update <id>` applies one and takes the
+`dw tweak install` options (`--dry-run` prints the plan only).
 
-every one of these is the `dw repo install` path: download one package, check its size, sha-256,
-identifier and version against the entry, then the ordinary install review. when more than one
-repository lists the same newest version the source is not chosen for the user: Workbench opens the
-Repositories page, and dw stops before downloading anything and asks for `--from <index-url>`.
-dependencies are not resolved or fetched: an update whose `depends` are unmet is refused by the install
-review like any other install.
+one update is the `dw repo install` path: download one package, check its size, sha-256, identifier and
+version against the entry, then the ordinary install review. when more than one repository lists the
+same newest version the source is not chosen for the user: Workbench opens the Repositories page, and dw
+stops before downloading anything and asks for `--from <index-url>`.
+
+## updating several at once
+
+Update All… on the Tweaks page (shown when two or more updates are ready) and `dw tweak update --all`,
+or several ids, treat the updates as one batch.
+
+each installed tweak that an index lists a newer version of is in one of three states:
+
+- available: one repository lists the highest version that can be taken.
+- needs a source: several repositories list it. it is still an offer, but it is left out of a batch and
+  named, never picked for you. update it on its own (`--from` in dw, its Update… button in Workbench).
+- blocked: something newer is listed but cannot be taken now, with the reason: the index's signature
+  has expired or was never checked, or the only newer version is a prerelease and prereleases are off
+  for that repository.
+
+a usable offer wins. a tweak with a stable update stays available when another repository lists a
+higher prerelease that is off, or a higher version in a blocked index, and the review says what was
+left out.
+
+what a batch does, in order:
+
+1. every package is downloaded and checked against its entry. one failure stops here: nothing is
+   installed.
+2. all of them are planned together against one config. the config edits add up to a single new text.
+   `depends` are checked against the versions the batch will leave installed, so two tweaks that need
+   each other's new version can be updated together. a tweak others in the batch depend on goes first.
+3. one review lists every package with its source, its changes and its warnings. if one is refused,
+   the batch is refused: update the others one at a time.
+4. every dylib and the config are written in one privileged step with one restart, so there is one
+   administrator prompt. if any file read in step 2 has changed since, nothing is written.
+5. each package's manifest, origin record, symbols and extensions are finished.
+
+what it guarantees: a failure before writing starts installs nothing. once writing has started nothing
+is rolled back. if the privileged step stops partway, every destination is read again and the report
+says, per package, whether its file was written, left alone, or holds neither build, and whether the
+config was written and dynjectd restarted. a package is finished (step 5) only when both its file and
+the config are confirmed in place. a file that was replaced while the config was not is named: dynjectd
+will not load it until the update is run again, which completes it.
+
+`--for` and `--respring` belong to a single install and are refused for a batch; a batch leaves each
+tweak's apps as they are. nothing is fetched beyond the packages themselves, and dependencies are not
+resolved or downloaded: an update whose `depends` are unmet by what is installed and what is in the
+batch is refused.
 
 ## subscription audit
 

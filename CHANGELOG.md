@@ -7,6 +7,15 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- update all. the Tweaks page has Update All… when two or more updates are ready, and
+  `dw tweak update --all` (or several ids) uses the same path: every package is downloaded and checked,
+  all of them are planned against one config, and they are written in one privileged step with one
+  administrator prompt and one restart. `depends` are checked against the versions the batch leaves
+  installed. a failure before writing installs nothing; after that nothing is rolled back and the report
+  says, per package, what is in place. a tweak several repositories list is left out and named, and a
+  tweak whose only newer version is in an expired index or is a prerelease that is off is listed with
+  that reason instead of silently missing (docs/tweak-repositories.md, "updating several at once").
+  `dw tweak update` with nothing named now prints those reasons too.
 - release staging now runs the ui smoke test first and stops if a step fails. the smoke test gained
   steps for the tweak update path: the updates list on the Tweaks page, "Update to vX…" on a tweak's
   page, Update… on a repository row, and that a version two repositories list is left to the user.

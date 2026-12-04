@@ -2,6 +2,118 @@ import AppKit
 import DynjectCore
 import SwiftUI
 
+/// Update All…: every update in one review, before the one administrator prompt for all of them.
+struct UpdateAllSheet: View {
+    var model: WorkbenchModel
+    var review: TweakBatchReview
+    @State private var expanded: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(review.plan.map { "Update \($0.items.count) Tweaks" } ?? "Update Tweaks").font(.title2.weight(.semibold))
+            if let plan = review.plan {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(plan.items.enumerated()), id: \.offset) { _, item in
+                            GroupBox {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(item.plan.manifest.name).font(.headline)
+                                        Text(versions(item.plan)).foregroundStyle(.secondary)
+                                    }
+                                    if let origin = item.origin {
+                                        Text("from \(origin)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                    }
+                                    ForEach(item.plan.warnings + item.warnings, id: \.self) { w in
+                                        Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
+                                    }
+                                    ForEach(item.plan.compatibility.refusals, id: \.message) { r in
+                                        Label(r.message + (r.fix.map { " Fix: \($0)." } ?? ""), systemImage: "xmark.octagon.fill")
+                                            .foregroundStyle(.red).font(.callout)
+                                    }
+                                    // Every line of the plan, as the single install review shows it; closed so that
+                                    // all the tweaks fit on screen.
+                                    DisclosureGroup("Changes", isExpanded: Binding(
+                                        get: { expanded.contains(item.plan.manifest.id) },
+                                        set: { on in
+                                            if on { expanded.insert(item.plan.manifest.id) } else { expanded.remove(item.plan.manifest.id) }
+                                        })) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            ForEach(Array(item.plan.summary.enumerated()), id: \.offset) { _, line in
+                                                Text(line).font(.system(.caption, design: .monospaced))
+                                                    .foregroundStyle(line.hasPrefix("  +") ? .green : line.hasPrefix("  -") ? .red : .primary)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .font(.callout)
+                                    .accessibilityIdentifier("batch-changes-\(item.plan.manifest.id)")
+                                }
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .frame(minHeight: 120, maxHeight: 360)
+                .accessibilityIdentifier("batch-items")
+                if plan.isRefused {
+                    Label("One of these can't be installed, so none will be. Update the others one at a time.",
+                          systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+            }
+            if !review.skipped.isEmpty {
+                GroupBox("Left out") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(review.skipped, id: \.self) { Text($0).font(.callout) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityIdentifier("batch-skipped")
+            }
+            ForEach(review.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            if let plan = review.plan, !plan.isRefused {
+                Text(promptNote(plan)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let error = review.error {
+                Label(error, systemImage: "xmark.octagon.fill").foregroundStyle(.red).textSelection(.enabled)
+            }
+            if let blocker = model.installBlocker {
+                Label(blocker, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            HStack {
+                Spacer()
+                if model.isInstallingTweak { ProgressView().controlSize(.small) }
+                Button("Cancel") { model.batchReview = nil }.keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("batch-cancel")
+                Button("Update All") { model.confirmUpdateAll() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(review.plan == nil || review.plan?.changesNothing == true || review.plan?.isRefused == true
+                              || model.isInstallingTweak || model.installBlocker != nil)
+                    .accessibilityIdentifier("batch-confirm")
+            }
+        }
+        .padding(20)
+        .frame(width: 640)
+        .axContainer("batch-review")
+    }
+
+    func versions(_ plan: TweakInstallPlan) -> String {
+        let new = plan.manifest.version.map { "v\($0)" } ?? "new build"
+        return review.installedVersions[plan.manifest.id].map { "v\($0) → \(new)" } ?? new
+    }
+
+    func promptNote(_ plan: TweakBatchPlan) -> String {
+        if plan.changesNothing { return "They are already installed like this." }
+        let failure = "If a step fails after writing has started, nothing is rolled back: you get a report of what is in place."
+        if model.env.fixtureMode { return "Fixture mode: files go under the fixture root; the restart is simulated. " + failure }
+        guard plan.needsPrivilegedStep else { return "No administrator rights needed." }
+        return "macOS asks for your password once for every dylib, the config and the restart. " + failure
+            + " Running apps keep their old tweaks until relaunched (Respring…)."
+    }
+}
+
 /// Install Tweak…: shows what will change (dylib, config lines, restart, manifest) before the one administrator prompt.
 struct InstallTweakSheet: View {
     var model: WorkbenchModel
