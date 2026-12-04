@@ -63,7 +63,7 @@ jobs:
           BUILD_SCRATCH: ${{ github.workspace }}/.build/release-scratch
 
       - name: upload logs
-        if: always() # temporary: to see what a warm run still compiles
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-all-logs
