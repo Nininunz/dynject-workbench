@@ -50,8 +50,10 @@ func engineCommand(_ args: [String]) {
             print("manifest SHA-256: \(package.manifestSHA256)")
             print("current installation SHA-256: \(EngineRelease.installationFingerprint(installed))")
             for name in installed.hashes.keys.sorted() { print("current \(name) SHA-256: \(installed.hashes[name]!)") }
-            if let problem = EngineInstallAuthorization.helperState().problem { print("installer helper: \(problem)") }
+            let helperProblem = EngineInstallAuthorization.helperState().problem
+            if let helperProblem { print("installer helper: \(helperProblem)") }
             guard args.contains("--yes") else { print("dry run; add --yes after reviewing this plan"); return }
+            if helperProblem != nil { fail("the installer helper has to be replaced first; nothing was asked for or changed") }
             let migrate = args.contains("--migrate")
             if [.modified, .unmanaged].contains(installed.state) && !migrate {
                 fail("this engine needs a separate migration review; add --migrate only after reviewing its current hashes")
