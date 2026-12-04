@@ -73,6 +73,7 @@ struct SmokeTest {
         _ = check("sidebar row opens its page", picked && moved, "picked=\(picked) section=\(model.section.rawValue)")
 
         await repositoryScenario()
+        await updateScenario()
 
         // Finder: configured in the fixture.
         model.section = .injection
@@ -227,6 +228,101 @@ struct SmokeTest {
                   "fixture subscription removed")
         model.section = .tweaks
         _ = check("leave repositories", await wait { await AXSelf.exists("screen-tweaks") }, "Tweaks page")
+    }
+
+    /// The update path for an installed tweak: a fixture tweak at 1.0.0, a cached index listing 1.2.0. Checks what
+    /// each page offers, and that a version two repositories list is not picked between. Nothing is downloaded:
+    /// the only button pressed is the one that has to send the user to the Repositories page.
+    func updateScenario() async {
+        guard let locations = model.tweakInstallLocations else {
+            record("update scenario", false, "no install locations in this launch")
+            return
+        }
+        let id = "org.example.smokeupdate"
+        let one = "https://catalog.example.org/updates.json", two = "https://mirror.example.org/updates.json"
+        let fm = FileManager.default
+        let dylib = (locations.dylibFileDirectory as NSString).appendingPathComponent("libSmokeUpdate.dylib")
+        let manifest = (locations.manifestsDirectory as NSString).appendingPathComponent("SmokeUpdate.workbench.plist")
+        try? fm.createDirectory(atPath: locations.dylibFileDirectory, withIntermediateDirectories: true)
+        try? fm.createDirectory(atPath: locations.manifestsDirectory, withIntermediateDirectories: true)
+        fm.createFile(atPath: dylib, contents: Data("smoke dylib".utf8))
+        let plist: [String: Any] = ["formatVersion": 1, "identifier": id, "name": "Smoke Update", "version": "1.0.0",
+                                    "dylib": "/opt/dynject/lib/tweaks/libSmokeUpdate.dylib"]
+        try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: URL(fileURLWithPath: manifest))
+        defer {
+            try? fm.removeItem(atPath: manifest)
+            try? fm.removeItem(atPath: dylib)
+            for subscription in model.repositories.subscriptions { model.repositories.remove(subscription.url) }
+            model.loadTweaks()
+            model.banner = nil
+            model.section = .tweaks
+        }
+        model.loadTweaks()
+        func index(_ version: String) -> Data {
+            let package: [String: Any] = ["identifier": id, "name": "Smoke Update", "summary": "a fixture update",
+                                          "version": version, "url": "https://packages.example.org/smokeupdate-\(version).dwtweak",
+                                          "sha256": String(repeating: "b", count: 64), "size": 64]
+            return (try? JSONSerialization.data(withJSONObject: ["formatVersion": 1, "name": "smoke updates", "packages": [package]])) ?? Data()
+        }
+        func cache(_ indexes: [String: Data]) {
+            guard var store = try? TweakRepositorySubscriptions(file: model.env.repositoryStoreFile) else { return }
+            try? store.refresh(fetcher: { url, _ in indexes[url.absoluteString] ?? Data() })
+            model.repositories.reload()
+        }
+
+        // Installed and current as far as anyone knows: no update anywhere.
+        model.section = .tweaks
+        _ = await wait { await AXSelf.exists("screen-tweaks") }
+        let installed = model.tweaks.contains { $0.id == id }
+        let quiet = await wait(2) { await AXSelf.exists("tweak-updates-count") }
+        _ = check("no update before an index lists one", installed && model.tweakUpdates.isEmpty && !quiet,
+                  "installed=\(installed) updates=\(model.tweakUpdates.count)")
+
+        // One repository lists 1.2.0.
+        model.repositories.add(one, includePrereleases: false)
+        _ = await wait { model.repositories.subscriptions.count == 1 }
+        cache([one: index("1.2.0")])
+        let found = await wait { model.tweakUpdates.map(\.entry.identifier) == [id] }
+        let update = model.tweakUpdates.first
+        _ = check("update found from the cached index", found && update?.entry.version.description == "1.2.0"
+                  && update?.installedVersion.description == "1.0.0" && update?.otherSources.isEmpty == true,
+                  "\(update?.installedVersion.description ?? "-") -> \(update?.entry.version.description ?? "-")")
+        let strip = await wait { await AXSelf.exists("tweak-updates-count") }
+        let stripButton = await AXSelf.exists("tweak-update-\(id)")
+        let checkButton = await AXSelf.exists("tweak-check-updates")
+        _ = check("Tweaks page lists the update", strip && stripButton && checkButton,
+                  "count=\(strip) button=\(stripButton) check=\(checkButton)")
+        model.selectedTweakID = id
+        let detail = await wait { await AXSelf.title("tweak-update") == "Update to v1.2.0…" }
+        let detailTitle = await AXSelf.title("tweak-update")
+        _ = check("tweak page offers the update", detail, "button: \(detailTitle ?? "missing")")
+        await settle()
+        snapshot("tweak-update-available")
+        model.section = .repositories
+        let named = await wait { await AXSelf.title("repo-review-\(id)") == "Update…" }
+        let rowTitle = await AXSelf.title("repo-review-\(id)")
+        _ = check("repository row says Update", named, "button: \(rowTitle ?? "missing")")
+
+        // A second repository lists the same version: the choice is the user's, so Update… downloads nothing and
+        // shows the repositories.
+        model.repositories.add(two, includePrereleases: false)
+        _ = await wait { model.repositories.subscriptions.count == 2 }
+        cache([one: index("1.2.0"), two: index("1.2.0")])
+        let tied = await wait { model.tweakUpdates.first?.otherSources.count == 1 }
+        model.section = .tweaks
+        _ = await wait { await AXSelf.exists("tweak-update-\(id)") }
+        model.banner = nil
+        let pressed = await pressWhenReady("tweak-update-\(id)")
+        let sent = await wait { model.section == .repositories && model.banner?.title.contains("2 repositories") == true }
+        _ = check("a tie is left to the user", tied && pressed && sent && !model.isDownloadingRepositoryPackage
+                  && model.installReview == nil,
+                  "tied=\(tied) pressed=\(pressed) section=\(model.section.rawValue) banner=\(model.banner?.title ?? "-")")
+
+        // Up to date again once the installed version matches.
+        cache([one: index("1.0.0"), two: index("1.0.0")])
+        let cleared = await wait { model.tweakUpdates.isEmpty }
+        _ = check("no update at the listed version", cleared, "updates=\(model.tweakUpdates.count)")
     }
 
     /// PreferenceLoader-style settings: global switch, per-app override, apply command, revert.
@@ -792,6 +888,20 @@ enum AXSelf {
         await run {
             guard let bar = sidebar(), let row = bar.rows.first(where: { $0.id == id })?.row else { return false }
             return AXUIElementSetAttributeValue(bar.outline, kAXSelectedRowsAttribute as CFString, [row] as CFArray) == .success
+        }
+    }
+
+    static func title(_ id: String) async -> String? {
+        await run {
+            guard let e = find(id) else { return nil }
+            // SwiftUI puts a button's label in one of these, depending on the control.
+            for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute] {
+                if let text = attr(e, name) as? String, !text.isEmpty { return text }
+            }
+            for kid in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+                if let text = (attr(kid, kAXValueAttribute) ?? attr(kid, kAXTitleAttribute)) as? String, !text.isEmpty { return text }
+            }
+            return "(no label)"
         }
     }
 

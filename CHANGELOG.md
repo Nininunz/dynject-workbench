@@ -7,6 +7,10 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- release staging now runs the ui smoke test first and stops if a step fails. the smoke test gained
+  steps for the tweak update path: the updates list on the Tweaks page, "Update to vX…" on a tweak's
+  page, Update… on a repository row, and that a version two repositories list is left to the user.
+
 
 0.1.31 (2026-12-04)
 -------------------

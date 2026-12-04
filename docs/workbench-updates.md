@@ -47,7 +47,13 @@ the changelog, commit, and then run:
 ./tools/workbench-updates/stage.sh
 ```
 
-it builds the app with the production feed and key, preserves framework
+it first runs `scripts/ui-smoke-test.sh` and stops if a step fails: that test is
+the only one that drives the built app, ci does not run it, and 0.1.30 shipped
+with a broken sidebar because nothing did. it needs a logged-in desktop session
+and takes about two minutes. `WORKBENCH_SKIP_SMOKE=1` skips it with a warning,
+for a machine that cannot show a window; say so in the release notes then.
+
+it then builds the app with the production feed and key, preserves framework
 symlinks in a zip, makes a signed appcast, and verifies both signatures. for a
 public binary release, set `SIGN_IDENTITY` to a Developer ID Application
 identity and `WORKBENCH_NOTARY_PROFILE` to a configured notarytool keychain
