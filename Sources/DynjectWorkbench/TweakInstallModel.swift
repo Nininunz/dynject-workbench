@@ -125,6 +125,11 @@ extension WorkbenchModel {
                 banner = Banner(kind: .warning, title: "Package isn't in a saved repository snapshot", detail: nil)
                 return
             }
+            if let why = subscription.trust().blocksInstall {
+                banner = Banner(kind: .warning, title: "Check this repository again first",
+                                detail: why.prefix(1).uppercased() + why.dropFirst() + ".")
+                return
+            }
             isDownloadingRepositoryPackage = true
             defer { isDownloadingRepositoryPackage = false }
             let task = Task.detached(priority: .userInitiated) {
