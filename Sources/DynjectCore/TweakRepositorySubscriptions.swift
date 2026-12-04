@@ -270,9 +270,11 @@ public struct TweakRepositorySubscriptions {
     }
 
     /// Versions are candidates only. Package identity and bytes are checked later by the install review.
-    public func updateCandidates(installed: [String: SemanticVersion]) -> [Candidate] {
+    /// A repository whose saved index can't be used (signature expired or never checked) offers none.
+    public func updateCandidates(installed: [String: SemanticVersion], now: Date = Date()) -> [Candidate] {
         subscriptions.flatMap { subscription -> [Candidate] in
-            guard let index = subscription.index, let fetchedAt = subscription.lastSuccess else { return [] }
+            guard let index = subscription.index, let fetchedAt = subscription.lastSuccess,
+                  subscription.trust(now: now).blocksInstall == nil else { return [] }
             let grouped = Dictionary(grouping: index.packages.filter { entry in
                 guard let current = installed[entry.identifier], entry.version > current else { return false }
                 return subscription.includePrereleases || !entry.version.isPrerelease
@@ -288,6 +290,29 @@ public struct TweakRepositorySubscriptions {
                 ? a.repositoryURL.absoluteString < b.repositoryURL.absoluteString
                 : a.entry.identifier < b.entry.identifier
         }
+    }
+
+    /// The update for one installed tweak: the highest version any saved repository lists above the installed one.
+    public struct Update {
+        public let installedVersion: SemanticVersion
+        public let entry: TweakRepository.Entry
+        public let repositoryURL: URL
+        /// Other repositories listing that same version. With any, the choice of source is the user's to make.
+        public let otherSources: [URL]
+    }
+
+    /// One `Update` per installed tweak that has one, by identifier. Nothing is fetched.
+    public func updates(installed: [String: SemanticVersion], now: Date = Date()) -> [Update] {
+        Dictionary(grouping: updateCandidates(installed: installed, now: now), by: \.entry.identifier)
+            .values.compactMap { candidates -> Update? in
+                guard let top = candidates.map(\.entry.version).max() else { return nil }
+                let sources = candidates.filter { $0.entry.version == top }
+                    .sorted { $0.repositoryURL.absoluteString < $1.repositoryURL.absoluteString }
+                return Update(installedVersion: sources[0].installedVersion, entry: sources[0].entry,
+                              repositoryURL: sources[0].repositoryURL,
+                              otherSources: sources.dropFirst().map(\.repositoryURL))
+            }
+            .sorted { $0.entry.identifier < $1.entry.identifier }
     }
 
     /// One package chosen from the saved snapshots (`dw repo install`): the named version, or the highest one a

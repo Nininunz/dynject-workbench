@@ -7,6 +7,21 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- updating an installed tweak is now a visible step. the Tweaks page lists the installed tweaks a saved
+  repository index has a newer version of, with an Update… button each; the tweak's own page has
+  "Update to vX…" beside Uninstall, its row says "update available", and the sidebar's Tweaks item
+  carries the count. every one of them opens the same download, check and install review as before.
+- Check for Updates on the Tweaks page asks the saved repositories for their indexes, like Check Indexes
+  on the Repositories page. nothing is checked in the background: workbench still contacts a repository
+  only when you press one of those buttons.
+- the Repositories page says Update… for an installed tweak with a newer version, Install… for one that
+  is not installed and Review… otherwise.
+- `dw tweak update` lists those updates from the saved indexes without contacting anything;
+  `dw tweak update <id>...` or `--all` downloads, reviews and installs them like `dw repo install`.
+  when several repositories list the same newest version nothing is picked for you: the app sends you to
+  the Repositories page, and dw asks for `--from`.
+- a signed index that has expired no longer offers updates until it is checked again.
+
 
 0.1.29 (2026-12-03)
 -------------------

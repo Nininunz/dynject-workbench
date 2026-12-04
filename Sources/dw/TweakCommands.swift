@@ -11,6 +11,7 @@ usage:
   dw tweak pack <folder> [--out <dir>]
   dw tweak uninstall <tweakID|manifest.workbench.plist> [--keep-file] [--keep-rules] [--force] [--dry-run]
   dw tweak approve <tweakID|manifest|dylib path>... | --all [--dry-run]
+  dw tweak update [<tweakID>... | --all] [--from <https-index-url>] [install options]
   dw tweak list
   dw new <Name> [--id <reverse.dns.id>] [--app <bundleID>] [--dir <path>] [--sdk <dir>]
 
@@ -32,6 +33,10 @@ usage:
              approve is for dylibs installed before, or changed since. A stock dynjectd ignores the lines; an
              approval-aware one logs (audit) or skips (enforce) a dylib without a matching one
              (docs/install-approval.md).
+  update     alone: lists installed tweaks a saved repository index has a newer version of. it reads the saved
+             indexes and contacts nothing; dw repo check asks the repositories again. with tweak ids or --all:
+             downloads each one's highest listed version, checks it against its index entry, then reviews and
+             installs it like a .dwtweak file. when several repositories list that version, --from names one.
   pack       a .dwtweak package from a built tweak folder (docs/packages.md): the manifest, build/<dylib>, the
              extensionsApp and README/LICENSE files, as <id>-<version>.dwtweak in --out (default: the current
              folder). Needs a version and a signed dylib with an arm64e slice. Prints its SHA-256.
@@ -156,6 +161,7 @@ func tweakCommand(_ args: [String]) {
     case ("uninstall", 2): tweakUninstall(p[1], a)
     case ("approve", _): tweakApprove(Array(p.dropFirst()), a)
     case ("list", 1): tweakList(a)
+    case ("update", _): tweakUpdate(Array(p.dropFirst()), a)
     default:
         print(tweakUsage)
         exit(p.isEmpty ? 0 : 2)

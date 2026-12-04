@@ -156,7 +156,8 @@ struct TweakRepositoriesView: View {
                 if let index = subscription.index {
                     let installedVersions = installed
                     HStack {
-                        Text("\(index.packages.count) packages · \(repositories.candidates(installed: installedVersions).filter { $0.repositoryURL == subscription.url }.count) update candidates")
+                        let count = repositories.candidates(installed: installedVersions).filter { $0.repositoryURL == subscription.url }.count
+                        Text("\(index.packages.count) packages · \(count) update\(count == 1 ? "" : "s") for installed tweaks")
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         TextField("Filter packages", text: $search)
@@ -203,7 +204,7 @@ struct TweakRepositoriesView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Review…") {
+            Button(update ? "Update…" : current == nil ? "Install…" : "Review…") {
                 Task { await model.beginRepositoryInstall(repositoryURL: subscription.url,
                                                           identifier: entry.identifier, version: entry.version) }
             }

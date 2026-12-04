@@ -57,6 +57,13 @@ final class TweakRepositoriesModel {
         store?.updateCandidates(installed: installed) ?? []
     }
 
+    func updates(installed: [String: SemanticVersion]) -> [TweakRepositorySubscriptions.Update] {
+        store?.updates(installed: installed) ?? []
+    }
+
+    /// The last time any repository's index was fetched, for "checked …" beside a Check button.
+    var lastChecked: Date? { subscriptions.compactMap(\.lastSuccess).max() }
+
     /// Only an explicit button press fetches indexes. Package bytes are never fetched here.
     func check() { check(fetcher: { url, limit in try TweakRepository.fetchIndexData(url, limit: limit) }) }
 

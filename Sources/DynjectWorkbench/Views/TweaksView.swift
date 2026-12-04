@@ -8,7 +8,46 @@ struct TweaksView: View {
     @State private var showAppleMenuOptions = false
     @State private var dropTargeted = false
 
+    /// Above the list: what is out of date, and the one button that asks the repositories again. Nothing here
+    /// contacts a repository until that button is pressed.
+    @ViewBuilder private func updatesStrip(_ updates: [TweakRepositorySubscriptions.Update]) -> some View {
+        let repositories = model.repositories
+        if !updates.isEmpty {
+            Text(updates.count == 1 ? "1 update available" : "\(updates.count) updates available")
+                .font(.caption.weight(.semibold))
+                .accessibilityIdentifier("tweak-updates-count")
+            ForEach(updates, id: \.entry.identifier) { update in
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(update.entry.name).font(.caption).lineLimit(1)
+                        Text("v\(update.installedVersion.description) → v\(update.entry.version.description)")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Update…") { model.beginUpdate(update) }
+                        .controlSize(.small)
+                        .disabled(model.installBlocker != nil || model.isDownloadingRepositoryPackage || repositories.isChecking)
+                        .help(model.installBlocker ?? "Download it, check it against the repository's entry, and open the install review")
+                        .accessibilityIdentifier("tweak-update-\(update.entry.identifier)")
+                }
+            }
+        }
+        if !repositories.subscriptions.isEmpty {
+            HStack(spacing: 6) {
+                Button(repositories.isChecking ? "Checking…" : "Check for Updates") { repositories.check() }
+                    .controlSize(.small)
+                    .disabled(repositories.isChecking)
+                    .help("Ask the saved repositories for their current indexes. Nothing is downloaded or installed.")
+                    .accessibilityIdentifier("tweak-check-updates")
+                Text(repositories.lastChecked.map { "checked \($0.formatted(.relative(presentation: .named)))" } ?? "never checked")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
     var body: some View {
+        let updates = model.tweakUpdates   // once per pass, not once per row
         HSplitView {
             List(model.tweaks, selection: $model.selectedTweakID) { m in
                 VStack(alignment: .leading, spacing: 2) {
@@ -18,19 +57,25 @@ struct TweaksView: View {
                         if let v = m.version { Text("v\(v)") }
                     }
                     .font(.caption).foregroundStyle(.secondary)
+                    if let update = updates.first(where: { $0.entry.identifier == m.id }) {
+                        Text("Update available: v\(update.entry.version.description)")
+                            .font(.caption).foregroundStyle(Color.accentColor)
+                    }
                 }
                 .tag(m.id)
             }
-            .frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
             .safeAreaInset(edge: .top) {
-                if model.isDownloadingRepositoryPackage {
-                    HStack {
-                        ProgressView().controlSize(.small)
-                        Text("Downloading repository package…").font(.caption)
-                        Spacer()
+                VStack(alignment: .leading, spacing: 6) {
+                    if model.isDownloadingRepositoryPackage {
+                        HStack {
+                            ProgressView().controlSize(.small)
+                            Text("Downloading repository package…").font(.caption)
+                            Spacer()
+                        }
                     }
-                    .padding(8)
+                    updatesStrip(updates)
                 }
+                .padding(8)
             }
             .safeAreaInset(edge: .bottom) {
                 HStack {
@@ -59,6 +104,8 @@ struct TweaksView: View {
                 }
                 .padding(8)
             }
+            // after the insets: they would otherwise size themselves and squeeze the list
+            .frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
 
             Group {
                 if let id = model.selectedTweakID, let s = model.tweakSettings[id] {
@@ -240,6 +287,13 @@ struct TweakDetail: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if let update = model.tweakUpdates.first(where: { $0.entry.identifier == m.id }) {
+                    Button("Update to v\(update.entry.version.description)…") { model.beginUpdate(update) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.installBlocker != nil || model.isDownloadingRepositoryPackage)
+                        .help(model.installBlocker ?? "From \(update.repositoryURL.host ?? "its repository"): download it, check it against the repository's entry, and open the install review")
+                        .accessibilityIdentifier("tweak-update")
+                }
                 Button("Revert") { model.revertTweak(m.id) }
                     .disabled(!settings.hasSessionChanges)
                     .help("Restore this tweak's settings to how they were when you opened Workbench")

@@ -104,6 +104,25 @@ extension WorkbenchModel {
         replanInstall()
     }
 
+    /// The updates the saved repository indexes list for installed tweaks. Reads the snapshots; fetches nothing.
+    var tweakUpdates: [TweakRepositorySubscriptions.Update] {
+        guard let locations = tweakInstallLocations else { return [] }
+        return repositories.updates(installed: TweakRepositorySubscriptions.installedVersions(manifests: tweaks, locations: locations))
+    }
+
+    /// Downloads the update and opens the usual install review. When more than one repository lists that version,
+    /// the source is the user's choice: show them the repositories instead.
+    func beginUpdate(_ update: TweakRepositorySubscriptions.Update) {
+        guard update.otherSources.isEmpty else {
+            section = .repositories
+            banner = Banner(kind: .info, title: "\(update.entry.name) \(update.entry.version) is listed by \(update.otherSources.count + 1) repositories",
+                            detail: "Choose the one to update from.")
+            return
+        }
+        Task { await beginRepositoryInstall(repositoryURL: update.repositoryURL, identifier: update.entry.identifier,
+                                            version: update.entry.version) }
+    }
+
     /// An explicit catalog selection enters the same package sheet and plan as a local .dwtweak.
     func beginRepositoryInstall(repositoryURL: URL, identifier: String, version: SemanticVersion) async {
         section = .tweaks

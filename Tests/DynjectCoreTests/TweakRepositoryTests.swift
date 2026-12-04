@@ -94,6 +94,13 @@ final class TweakRepositoryTests: XCTestCase {
         XCTAssertThrowsError(try store.select(identifier: "org.example.clock", from: url, now: later)) {
             XCTAssertTrue($0.localizedDescription.contains("expired"), $0.localizedDescription)
         }
+        // An update is only offered from an index that could be installed from.
+        let behind = ["org.example.clock": SemanticVersion("1.0.0")!]
+        func offered(_ date: Date) -> [String] {
+            store.updates(installed: behind, now: date).flatMap { [$0.repositoryURL] + $0.otherSources }.map(\.absoluteString)
+        }
+        XCTAssertTrue(offered(now).contains(url))
+        XCTAssertFalse(offered(later).contains(url))
         // A store saved before signatures: the pinned repository's index is there but was never checked.
         let old = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [plain: [key.publicKey.rawRepresentation]])
         XCTAssertEqual(old.subscriptions[1].trust(now: now), .unsigned)
@@ -338,6 +345,43 @@ final class TweakRepositoryTests: XCTestCase {
         saved = try TweakRepositorySubscriptions(file: file).subscriptions
         XCTAssertEqual(saved.map(\.url.absoluteString), [second])
         XCTAssertTrue(saved[0].includePrereleases)
+    }
+
+    func testUpdatesGiveOnePerTweakAndLeaveATieToTheUser() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-updates-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let one = "https://example.net/index.json", two = "https://example.org/index.json"
+        func versioned(_ version: String, id: String = "org.example.clock") -> [String: Any] {
+            var e = entry()
+            e["identifier"] = id
+            e["version"] = version
+            e["url"] = "https://example.org/tweaks/\(id)-\(version).dwtweak"
+            return e
+        }
+        var store = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("subscriptions.json"))
+        try store.add(one)
+        try store.add(two)
+        let first = try index([versioned("1.1.0"), versioned("1.3.0"), versioned("2.0.0", id: "org.example.other")])
+        let second = try index([versioned("1.2.0"), versioned("0.5.0", id: "org.example.absent")])
+        try store.refresh(fetcher: { url, _ in url.absoluteString == one ? first : second })
+        let installed = ["org.example.clock": SemanticVersion("1.0.0")!, "org.example.other": SemanticVersion("2.0.0")!]
+
+        // One update per tweak: the highest version, from the only repository that lists it. Nothing for a tweak
+        // that is current, or for one that is not installed.
+        var updates = store.updates(installed: installed)
+        XCTAssertEqual(updates.map(\.entry.identifier), ["org.example.clock"])
+        XCTAssertEqual(updates[0].entry.version, SemanticVersion("1.3.0"))
+        XCTAssertEqual(updates[0].installedVersion, SemanticVersion("1.0.0"))
+        XCTAssertEqual(updates[0].repositoryURL.absoluteString, one)
+        XCTAssertTrue(updates[0].otherSources.isEmpty)
+
+        // Both list the top version: the other source is reported, not chosen between.
+        let tied = try index([versioned("1.3.0")])
+        try store.refresh(fetcher: { url, _ in url.absoluteString == one ? first : tied })
+        updates = store.updates(installed: installed)
+        XCTAssertEqual(updates.count, 1)
+        XCTAssertEqual(([updates[0].repositoryURL] + updates[0].otherSources).map(\.absoluteString), [one, two])
+        XCTAssertTrue(store.updates(installed: [:]).isEmpty)
     }
 
     func testUpdateCandidatesRespectInstalledVersionAndPrereleaseChoice() throws {

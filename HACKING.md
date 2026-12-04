@@ -170,6 +170,7 @@ fixture mode and isolation
     -DWTweakDylibDir D    installed dylibs to list
     -DWDwBinary P         the dw that install watcher copies (default Contents/MacOS/dw)
     -DWRespringFixture J  made-up running apps for the respring sheet
+    -DWSection NAME       open on that sidebar page (tweaks, repositories, ...)
     -DWSmokeTest D        run the ui smoke test, report in D. refuses unless fixture mode is on.
 
 with `-DWSupportDir` or `-DWTweaksDir` the apple-menu list is kept out of the global
