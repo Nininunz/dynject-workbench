@@ -7,6 +7,14 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- when dynjectd isn't running, Workbench says why where it can: stopped on request, stopped by
+  macOS for not answering a launch in time, crashed, did not start, or nothing to inject (the
+  config lists no dylib). it reads this from the engine's log and from crash reports macOS
+  already wrote; nothing new runs. the sidebar, the Daemon page and `dw doctor` show it. an
+  empty config is no longer shown in red.
+- the daemon's state is rechecked when Workbench comes to the front and once a minute while it
+  is in front. it is not watched in the background.
+
 
 0.1.32 (2026-12-04)
 -------------------

@@ -77,7 +77,12 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             if let d = model.daemon {
                 if d.processes.isEmpty {
-                    Label("dynjectd not running", systemImage: "circle.fill").foregroundStyle(.red)
+                    let why = model.daemonAbsence
+                    Label(why == nil || why == .unknown ? "dynjectd not running" : "dynjectd: \(why!.summary.lowercased())",
+                          systemImage: "circle.fill")
+                        .foregroundStyle(why?.isFailure == false ? Color.secondary : Color.red)
+                        .help(why?.detail ?? "No dynjectd process is running.")
+                        .accessibilityIdentifier("sidebar-daemon-absent")
                 } else if d.isDuplicated {
                     Label("\(d.processes.count) dynjectd running", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else if d.needsRestart {
