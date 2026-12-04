@@ -7,8 +7,10 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(SidebarSection.allCases, selection: Binding(get: { model.section }, set: { if let s = $0 { model.section = s } })) { s in
-                Label(s.title, systemImage: s.icon).tag(s)
+                // the badge goes inside the tag: outside it, the row loses its selection highlight
+                Label(s.title, systemImage: s.icon)
                     .badge(s == .tweaks ? model.tweakUpdates.count : 0)   // 0 shows no badge
+                    .tag(s)
                     .accessibilityIdentifier("sidebar-\(s.rawValue)")
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)

@@ -59,9 +59,18 @@ struct SmokeTest {
                           updateBoxVisible && releaseButtonVisible,
                           "fixture cannot request a live engine install")
             }
+            // The sidebar has to show which page this is: a row that lost its tag still renders, unselected.
+            let row = "sidebar-\(s.rawValue)"
+            let marked = await wait(3) { await AXSelf.selectedSidebarRows() == [row] }
+            let shown = await AXSelf.selectedSidebarRows()
+            _ = check("sidebar marks \(s.rawValue)", marked, "selected rows: \(shown)")
             await settle()
             snapshot("section-\(s.rawValue)")
         }
+        // And the other way: picking a row in the sidebar changes the page.
+        let picked = await AXSelf.selectSidebarRow("sidebar-config")
+        let moved = await wait(3) { model.section == .config }
+        _ = check("sidebar row opens its page", picked && moved, "picked=\(picked) section=\(model.section.rawValue)")
 
         await repositoryScenario()
 
@@ -740,6 +749,51 @@ enum AXSelf {
     }
 
     static func exists(_ id: String) async -> Bool { await run { find(id) != nil } }
+
+    /// The sidebar's outline and its rows by their `sidebar-<section>` identifier. find() doesn't look inside
+    /// outlines, so this walks them itself.
+    private static func sidebar() -> (outline: AXUIElement, rows: [(id: String, row: AXUIElement)])? {
+        func identifier(in e: AXUIElement, depth: Int = 0) -> String? {
+            if let id = attr(e, "AXIdentifier") as? String, id.hasPrefix("sidebar-") { return id }
+            guard depth < 4 else { return nil }
+            for kid in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+                if let id = identifier(in: kid, depth: depth + 1) { return id }
+            }
+            return nil
+        }
+        var queue = roots()
+        var visited = 0
+        while !queue.isEmpty, visited < 8000 {
+            let e = queue.removeFirst()
+            visited += 1
+            let role = attr(e, kAXRoleAttribute) as? String
+            if role == "AXOutline" {
+                let rows = ((attr(e, kAXRowsAttribute) as? [AXUIElement]) ?? []).compactMap { row in
+                    identifier(in: row).map { (id: $0, row: row) }
+                }
+                if !rows.isEmpty { return (e, rows) }
+                continue
+            }
+            if let role, opaque.contains(role) { continue }
+            if let kids = attr(e, kAXChildrenAttribute) as? [AXUIElement] { queue.append(contentsOf: kids) }
+        }
+        return nil
+    }
+
+    /// The identifiers of the sidebar rows shown as selected.
+    static func selectedSidebarRows() async -> [String] {
+        await run {
+            (sidebar()?.rows ?? []).filter { (attr($0.row, kAXSelectedAttribute) as? Bool) == true }.map(\.id)
+        }
+    }
+
+    /// Selects a sidebar row the way a click does: through the outline, not through the model.
+    static func selectSidebarRow(_ id: String) async -> Bool {
+        await run {
+            guard let bar = sidebar(), let row = bar.rows.first(where: { $0.id == id })?.row else { return false }
+            return AXUIElementSetAttributeValue(bar.outline, kAXSelectedRowsAttribute as CFString, [row] as CFArray) == .success
+        }
+    }
 
     static func value(_ id: String) async -> String? {
         await run {
