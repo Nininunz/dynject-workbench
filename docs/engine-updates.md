@@ -53,6 +53,24 @@ quietly changes the engine when Workbench itself is updated.
 the result of `dw engine check` is the newest compatible signed release it
 found, with its check time; it is not proof that no newer release exists.
 
+## after a macos update: the build gate
+
+an engine release is built for one macos build, and its loader starts nothing
+on another (the engine's docs/architecture.md, section 9). workbench reads the
+loader's `PAUSED` line from the engine log and shows "paused: macOS changed"
+with both build names in the sidebar, on the daemon page and in `dw doctor`.
+it is not shown as a failure. the route out is an engine release for the new
+build, through the engine updates box as usual.
+
+the daemon page also offers "run on build … anyway…". after a warning that
+names what is untested, workbench writes the running build's name to
+`/opt/dynject/etc/allow-build` through the same privileged step as a config
+save (one administrator prompt, root-owned, mode 0644) and restarts dynject.
+the loader accepts the file only for the exact build it names, so the next
+macos update pauses the engine again. workbench never writes the file on its
+own, and has no control to remove it: delete it by hand to undo. `dw` has no
+command for it.
+
 ## milestone 3 audit
 
 the verifier checks duplicate JSON keys, the exact schema, Ed25519 signature,

@@ -197,6 +197,24 @@ struct DaemonView: View {
         }
     }
 
+    func confirmAllowBuild(running: String, tested: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Run the engine on macOS build \(running)?"
+        alert.informativeText = """
+        This engine was tested on build \(tested). At each start it patches the macOS code-signing daemon for a \
+        moment, and nobody has checked that this still works as intended on build \(running). If it does not, the \
+        engine may fail to start, or apps may misbehave until it is stopped.
+
+        Workbench will write "\(running)" to \(BuildAllowance.path(configPath: model.env.configPath)) with one \
+        administrator prompt and restart Dynject. This covers build \(running) only: after the next macOS update \
+        the engine pauses again. To undo it, delete that file.
+        """
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Run Anyway")
+        if alert.runModal() == .alertSecondButtonReturn { model.allowBuild(running) }
+    }
+
     func statusBox(_ d: DaemonStatus) -> some View {
         GroupBox("Status") {
             VStack(alignment: .leading, spacing: 8) {
@@ -208,6 +226,11 @@ struct DaemonView: View {
                         .foregroundStyle(why.isFailure ? Color.red : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("daemon-absence")
+                    if case let .pausedForBuild(running, tested, _) = why {
+                        Button("Run on Build \(running) Anyway…") { confirmAllowBuild(running: running, tested: tested) }
+                            .disabled(model.isWriting)
+                            .accessibilityIdentifier("allow-build")
+                    }
                 }
                 if d.isDuplicated {
                     Label("\(d.processes.count) dynjectd processes are running. Each one intercepts launches independently with the config it started with, so an older one can keep injecting into apps you removed. Restart Dynject to stop all of them and start one.",
