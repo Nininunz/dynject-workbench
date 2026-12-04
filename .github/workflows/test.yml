@@ -28,6 +28,25 @@ jobs:
         with:
           fetch-depth: 0 # the tweak-version check compares with the last release tag
 
+      # the suite compiles the same sources debug, release and again for SettingsLoader; from scratch that is
+      # most of the run. keep the build folders between runs. a fresh checkout stamps every file with the
+      # current time, which would make swiftpm and build.sh rebuild everything anyway, so give tracked files
+      # and folders their commit times after the cache is back.
+      - name: build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            !.build/test-all
+            Tweaks/SettingsLoader/build/obj
+          key: build-v1-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**', 'TweakSDK/**', 'Tweaks/**') }}
+          restore-keys: build-v1-
+
+      - name: stable file times
+        run: |
+          mkdir -p .build
+          python3 scripts/ci-restore-mtimes.py
+
       - name: toolchain
         run: |
           sw_vers
