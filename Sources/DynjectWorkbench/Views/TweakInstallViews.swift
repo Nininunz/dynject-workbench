@@ -12,6 +12,9 @@ struct UpdateAllSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(review.plan.map { "Update \($0.items.count) Tweaks" } ?? "Update Tweaks").font(.title2.weight(.semibold))
             if let plan = review.plan {
+                Label("Each of these tweaks runs inside the apps it is enabled for and can do whatever they can: "
+                      + "see what they show, read what you type into them, and use any access you have given them.",
+                      systemImage: "eye").font(.callout).accessibilityIdentifier("batch-reach")
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(plan.items.enumerated()), id: \.offset) { _, item in
@@ -31,6 +34,8 @@ struct UpdateAllSheet: View {
                                         Label(r.message + (r.fix.map { " Fix: \($0)." } ?? ""), systemImage: "xmark.octagon.fill")
                                             .foregroundStyle(.red).font(.callout)
                                     }
+                                    TweakReachBox(reach: item.plan.reach, compact: true)
+                                        .accessibilityIdentifier("batch-reach-\(item.plan.manifest.id)")
                                     // Every line of the plan, as the single install review shows it; closed so that
                                     // all the tweaks fit on screen.
                                     DisclosureGroup("Changes", isExpanded: Binding(
@@ -191,6 +196,7 @@ struct InstallTweakSheet: View {
 
             if let plan = review.plan {
                 InstallCompatibilityBox(model: model, review: review, plan: plan)
+                TweakReachBox(reach: plan.reach).accessibilityIdentifier("install-reach")
                 GroupBox("Changes") {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 2) {
@@ -497,5 +503,24 @@ struct ApproveTweaksSheet: View {
         .padding(20)
         .frame(width: 560)
         .accessibilityIdentifier("approve-sheet")
+    }
+}
+
+/// What the tweak inherits from the apps it runs in. Always shown; it says nothing about checked permissions.
+struct TweakReachBox: View {
+    let reach: TweakReach
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if !compact { Label(TweakReach.general, systemImage: "eye").font(.callout) }
+            Text(reach.appsLine).font(compact ? .caption : .callout).foregroundStyle(.secondary)
+            ForEach(reach.kindLines, id: \.self) { line in
+                Label(line, systemImage: "exclamationmark.circle").font(compact ? .caption : .callout).foregroundStyle(.orange)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+        .accessibilityElement(children: .combine)
     }
 }

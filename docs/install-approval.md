@@ -59,6 +59,22 @@ The password prompt stays the one approval. Before it, Workbench's plan (`dw twe
 - the apps it will be enabled for, and its `requires`;
 - warnings: ad-hoc or unsigned, and a different signer than the installed build.
 
+#### What a tweak inherits (2026-12-04)
+
+A tweak runs inside its apps with their permissions. The review and `dw tweak install` always say so in plain words
+("what it can reach"), then:
+
+- name the apps from Workbench's own list that load the tweak once the plan is carried out: the ones picked in the
+  review and the ones rules already in the config enable it for (an update with nothing picked still lists them). The
+  heading is "apps Workbench knows about", never "all": a rule can match processes Workbench does not list.
+- add one line for an app of a known kind (browser, mail, messaging, password manager, terminal), found by bundle
+  identifier in a short built-in table, then by the category its `Info.plist` declares (social networking, finance).
+  No match means no extra line, not "safe".
+
+None of this reads or claims any permission the app holds. What can be learned about another app's camera,
+microphone, screen recording, full-disk or accessibility grants without new privileges has not been established;
+that is a separate question (`TweakReach.swift`).
+
 ### Packages, later
 
 A third-party tweak arrives as a folder or zip: a manifest, a dylib, and optionally an `extensionsApp`. It goes

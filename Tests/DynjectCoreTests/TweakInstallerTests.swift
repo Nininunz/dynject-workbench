@@ -116,6 +116,11 @@ final class TweakInstallerTests: XCTestCase {
         let again = try planInstall()
         XCTAssertTrue(again.changesNothing)
         XCTAssertEqual(again.alreadyEnabledFor.map(\.bundleID), ["com.apple.TextEdit"])
+        // What it can reach: the app picked in the first review; and, for an update with nothing picked, the app
+        // the config already enables it for.
+        XCTAssertEqual(plan.reach.apps.map(\.bundleID), ["com.apple.TextEdit"])
+        XCTAssertEqual(try planInstall([]).reach.apps.map(\.bundleID), ["com.apple.TextEdit"])
+        XCTAssertEqual(plan.reach.lines.first, TweakReach.general)
     }
 
     // MARK: Extensions (extensionsApp)
@@ -600,5 +605,70 @@ final class TweakInstallerTests: XCTestCase {
         let found = TweakSDKFiles.locate(executable: repo.appendingPathComponent(".build/arm64-apple-macosx/debug/dw"))
         XCTAssertEqual(found?.hookHeader.path, Self.repoSDK.appendingPathComponent("include/DynjectHook.h").path)
         XCTAssertNil(TweakSDKFiles.locate(executable: URL(fileURLWithPath: "/usr/bin/true")))
+    }
+}
+
+/// What the install review says a tweak inherits (TweakReach.swift).
+final class TweakReachTests: XCTestCase {
+    func app(_ name: String, _ id: String) -> InstalledApp {
+        InstalledApp(displayName: name, bundleID: id, executableName: name,
+                     executablePath: "/Applications/\(name).app/Contents/MacOS/\(name)", bundlePath: "/Applications/\(name).app")
+    }
+
+    func testKindByBundleIdentifierThenCategory() {
+        XCTAssertEqual(TweakReach.kind(bundleID: "com.apple.Safari", category: nil)?.kind, .browser)
+        XCTAssertEqual(TweakReach.kind(bundleID: "com.google.Chrome.beta", category: nil)?.kind, .browser)
+        XCTAssertEqual(TweakReach.kind(bundleID: "org.mozilla.thunderbird", category: nil)?.kind, .mail)
+        XCTAssertEqual(TweakReach.kind(bundleID: "com.apple.MobileSMS", category: nil)?.kind, .messaging)
+        XCTAssertEqual(TweakReach.kind(bundleID: "com.1password.1password", category: nil)?.kind, .passwordManager)
+        XCTAssertEqual(TweakReach.kind(bundleID: "com.apple.Terminal", category: nil)?.kind, .terminal)
+        // A longer identifier that only starts with a listed one is another app.
+        XCTAssertNil(TweakReach.kind(bundleID: "com.apple.SafariViewer", category: nil))
+        // The table wins over the category, and says so by not being "listed as".
+        let safari = TweakReach.kind(bundleID: "com.apple.Safari", category: "public.app-category.finance")
+        XCTAssertEqual(safari?.kind, .browser)
+        XCTAssertEqual(safari?.fromCategory, false)
+        let bank = TweakReach.kind(bundleID: "com.example.bank", category: "public.app-category.finance")
+        XCTAssertEqual(bank?.kind, .finance)
+        XCTAssertEqual(bank?.fromCategory, true)
+        // No category, or one that names no kind: no line.
+        XCTAssertNil(TweakReach.kind(bundleID: "com.example.notes", category: nil))
+        XCTAssertNil(TweakReach.kind(bundleID: "com.example.notes", category: "public.app-category.productivity"))
+    }
+
+    func testLinesNameKnownAppsAndNeverClaimACheck() {
+        let apps = [app("Safari", "com.apple.Safari"), app("Notes", "com.example.notes"), app("Safari", "com.apple.Safari"),
+                    app("Bank", "com.example.bank")]
+        let reach = TweakReach.describe(apps) { $0.bundleID == "com.example.bank" ? "public.app-category.finance" : nil }
+        XCTAssertEqual(reach.apps.map(\.displayName), ["Safari", "Notes", "Bank"])
+        XCTAssertEqual(reach.lines.first, TweakReach.general)
+        XCTAssertTrue(reach.appsLine.hasPrefix("Apps Workbench knows about that will load it: Safari, Notes, Bank."))
+        XCTAssertEqual(reach.kindLines, [
+            "Safari is a browser: that includes the pages you open and the passwords you type into them.",
+            "Bank is listed as a finance app: that includes the account and payment details it shows.",
+        ])
+        XCTAssertTrue(TweakReach().appsLine.contains("none yet"))
+        for kind in AppKind.allCases {
+            for fromCategory in [false, true] {
+                let line = kind.line(for: "X", fromCategory: fromCategory).lowercased()
+                for word in ["permission", "granted", "checked", "verified", "all apps", "safe"] {
+                    XCTAssertFalse(line.contains(word), line)
+                }
+            }
+        }
+        let whole = (reach.lines + TweakReach().lines).joined(separator: " ").lowercased()
+        for word in ["permission", "granted", "checked", "verified", "all apps"] { XCTAssertFalse(whole.contains(word), word) }
+    }
+
+    func testCategoryIsReadFromTheBundle() throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let contents = folder.appendingPathComponent("Bank.app/Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["LSApplicationCategoryType": "public.app-category.finance"],
+                                                       format: .xml, options: 0)
+        try plist.write(to: contents.appendingPathComponent("Info.plist"))
+        XCTAssertEqual(TweakReach.category(bundlePath: folder.appendingPathComponent("Bank.app").path), "public.app-category.finance")
+        XCTAssertNil(TweakReach.category(bundlePath: folder.appendingPathComponent("Missing.app").path))
     }
 }

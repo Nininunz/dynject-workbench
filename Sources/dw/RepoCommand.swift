@@ -199,6 +199,7 @@ private func updateBatch(_ chosen: [(update: TweakRepositorySubscriptions.Update
             let m = item.plan.manifest
             print("\(m.name) (\(m.id)\(m.version.map { " v\($0)" } ?? ""))\(item.origin.map { " from \($0)" } ?? "")")
             printLines(item.plan.summary)
+            printLines(item.plan.reach.lines, prefix: "  what it can reach: ")
             printLines(item.plan.warnings + item.warnings, prefix: "  warning: ")
             printLines(item.plan.notes, prefix: "  note: ")
             for r in item.plan.compatibility.refusals {

@@ -212,6 +212,7 @@ func tweakInstall(_ path: String, _ a: TweakArguments, repository: TweakReposito
                                            options: options)
         print("\(plan.manifest.name) (\(plan.manifest.id)\(plan.manifest.version.map { " v\($0)" } ?? "")) from \(package?.info.path ?? source.manifestPath)")
         printLines(plan.summary)
+        printLines(plan.reach.lines, prefix: "  what it can reach: ")
         printLines(plan.warnings, prefix: "  warning: ")
         printLines(repository?.warnings ?? [], prefix: "  warning: ")
         printLines(plan.notes, prefix: "  note: ")

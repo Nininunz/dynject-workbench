@@ -7,6 +7,12 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- the install review and `dw tweak install` now say what a tweak inherits: it runs inside the apps it is
+  enabled for and can do whatever they can. they name the apps Workbench knows will load it, including
+  ones an earlier install or a config rule already enabled, and add a line for a browser, mail app,
+  messaging app, password manager or terminal. Workbench does not check any app's permissions, and
+  the text does not say it did.
+
 
 0.1.33 (2026-12-04)
 -------------------
