@@ -56,9 +56,13 @@ jobs:
       - name: bundled tweak versions
         run: python3 scripts/check-bundled-tweak-versions.py
 
+      # a push or pull request runs only the steps its changed files can affect (test-all --changed).
+      # a manual run, a new branch or a force push has nothing to compare with and runs everything.
       - name: test-all
-        run: scripts/test-all.sh
+        run: |
+          case "$BASE" in ''|0000000*) scripts/test-all.sh ;; *) scripts/test-all.sh --changed "$BASE" ;; esac
         env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           # the release build gets its own folder, or each debug build in the suite would undo it.
           BUILD_SCRATCH: ${{ github.workspace }}/.build/release-scratch
 
