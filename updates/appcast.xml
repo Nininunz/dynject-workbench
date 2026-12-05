@@ -4,16 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Dynject Workbench</title>
         <item>
-            <title>0.1.33</title>
-            <pubDate>Fri, 04 Dec 2026 16:51:04 -0600</pubDate>
-            <sparkle:version>34</sparkle:version>
-            <sparkle:shortVersionString>0.1.33</sparkle:shortVersionString>
+            <title>0.1.34</title>
+            <pubDate>Fri, 04 Dec 2026 18:08:31 -0600</pubDate>
+            <sparkle:version>35</sparkle:version>
+            <sparkle:shortVersionString>0.1.34</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/Nininunz/dynject-workbench/releases/download/v0.1.33/Dynject-Workbench-0.1.33.zip" length="5984520" type="application/octet-stream" sparkle:edSignature="zJ8MJo1m018W2yYyKzYTuT7eAAD0ds/SsGJ4KS8N48zwtGPEjl+c1yT2iTiCoyj4nuQ6zpDoYhS+IzFRovj2Bw=="></enclosure>
+            <enclosure url="https://github.com/Nininunz/dynject-workbench/releases/download/v0.1.34/Dynject-Workbench-0.1.34.zip" length="6024503" type="application/octet-stream" sparkle:edSignature="mgHN6sH1NsG0jYpJ+8WbhaKyOFQxVnt1RZ6eRMw2rp7Z8pLPfm3JqV1oHvpaEbVyXQzXRiAO1euWD0TUAk79BA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: CVkIhSws81TSlpBixToBezb/TaS7AlTERBYI/oZ+nCRVp90HmqvTUDMzOCTB7GDkd9u0W28dhHp+t0j7w1EaDA==
+edSignature: aoqVJv/EfHscwdlPrLZpHuDQUIC251WCyGnU/aOEddGt4blNH2Tj2sqzrF+I7xEmRRNkVynl7pySK/XI4KPGBw==
 length: 1152
 -->
