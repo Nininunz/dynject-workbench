@@ -7,6 +7,11 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- for tweak authors: docs/publishing.md goes from `dw new` to a signed repository of your own that others
+  can add, and docs/tweak-limits.md says what a tweak can and cannot do and where it can load.
+  `tools/catalog/new-repository.sh` makes the repository folder (packages, index, signature, a
+  `publish.sh`), ready for github pages or any https host.
+
 - a repository can have its author's key. `dw repo add <url> --key <base64 | file>`, or the key field on
   the Repositories page, pins it; from then on that repository's index is refused unless the key signed
   it, as with the default catalog. Workbench calls it "signed by the key you added", never first-party.

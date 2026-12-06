@@ -321,6 +321,61 @@ final class TweakRepositoryTests: XCTestCase {
         XCTAssertEqual(Key.fingerprint(mine).count, 64)
     }
 
+    /// The author's side of docs/publishing.md, end to end: the repository folder `new-repository.sh` makes, a key from
+    /// the signing tool, one `publish.sh`, and then a store with that key added accepts what was published.
+    func testARepositoryMadeWithTheTemplateIsAcceptedUnderItsKey() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let tools = root.appendingPathComponent("tools/catalog")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-template-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repository = folder.appendingPathComponent("my-tweaks"), key = folder.appendingPathComponent("my.key")
+        @discardableResult func run(_ arguments: [String], in directory: URL, expect status: Int32 = 0) throws -> String {
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = arguments
+            process.currentDirectoryURL = directory
+            process.standardOutput = pipe
+            process.standardError = pipe
+            try process.run()
+            let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, status, "\(arguments): \(output)")
+            return output
+        }
+        let base = "https://example.github.io/my-tweaks/"
+        try run([tools.appendingPathComponent("new-repository.sh").path, repository.path, "--url", base, "--name", "example tweaks"], in: folder)
+        try run([tools.appendingPathComponent("new-repository.sh").path, repository.path, "--url", base], in: folder, expect: 1)
+        try run(["swift", "tools/sign-index.swift", "--generate-key", key.path], in: repository)
+        let publicKey = try run(["swift", "tools/sign-index.swift", "--public", "--key", key.path], in: repository)
+        let package = try XCTUnwrap(try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("catalog/packages"),
+                                                                                includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "dwtweak" }.sorted { $0.path < $1.path }.first)
+        // A key inside the folder would be published with it.
+        try FileManager.default.copyItem(at: key, to: repository.appendingPathComponent("inside.key"))
+        try run(["./publish.sh", "--key", "inside.key", package.path], in: repository, expect: 1)
+        try FileManager.default.removeItem(at: repository.appendingPathComponent("inside.key"))
+        try run(["./publish.sh", "--key", key.path, package.path], in: repository)
+
+        let url = base + "index.json"
+        var store = try TweakRepositorySubscriptions(file: folder.appendingPathComponent("subscriptions.json"), seedDefaultCatalog: false, keys: [:])
+        try store.add(url, key: try TweakRepositorySubscriptions.Key.parse(publicKey))
+        try store.refresh(fetcher: { asked, _ in
+            XCTAssertTrue(asked.absoluteString.hasPrefix(base))
+            return try Data(contentsOf: repository.appendingPathComponent(asked.lastPathComponent))
+        })
+        XCTAssertNil(store.subscriptions[0].lastError)
+        XCTAssertEqual(store.subscriptions[0].index?.name, "example tweaks")
+        let entry = try XCTUnwrap(store.subscriptions[0].index?.packages.first)
+        XCTAssertEqual(entry.url.absoluteString, base + "packages/" + package.lastPathComponent)
+        guard case .signed(sequence: 1, _) = store.subscriptions[0].trust() else { return XCTFail("\(store.subscriptions[0].trust())") }
+
+        // A published version is never replaced by other bytes.
+        let changed = folder.appendingPathComponent(package.lastPathComponent)
+        try Data("other".utf8).write(to: changed)
+        try run(["./publish.sh", "--key", key.path, changed.path], in: repository, expect: 1)
+    }
+
     func testCatalogSourceIsSignedWithThePinnedKey() throws {
         let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("catalog")

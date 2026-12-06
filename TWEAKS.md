@@ -3,7 +3,8 @@ writing tweaks
 
 for people writing tweaks. you know objective-c and you know what a dylib is.
 references: docs/hooking.md, docs/tweak-format.md, docs/safe-mode.md, docs/respring.md,
-docs/bridge.md.
+docs/bridge.md. what is out of reach: docs/tweak-limits.md. sharing one with other people,
+from `dw new` to a repository they can add: docs/publishing.md.
 working examples: Examples/TitleBadge (settings, no swizzling), Tweaks/MenuLoader (hooks a private appkit class, listens for
 notifications) and Tweaks/SettingsLoader (swift and objective-c, injected into system settings).
 Tweaks/Inspector looks inside an app while you write one.

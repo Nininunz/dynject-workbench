@@ -172,7 +172,9 @@ rotating the built-in key takes a Workbench release that pins the new one.
 ## a repository with your own key
 
 anyone can host a signed repository. the index and the signature file are the
-ones described above; only the key differs.
+ones described above; only the key differs. [publishing.md](publishing.md)
+is the walkthrough, and `tools/catalog/new-repository.sh` makes the folder
+with a `publish.sh` that runs the commands below for you.
 
 for the author. `tools/catalog/sign-index.swift` is one file and needs only
 the swift that comes with the command line tools:
