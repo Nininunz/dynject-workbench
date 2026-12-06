@@ -236,10 +236,12 @@ private func updateBatch(_ chosen: [(update: TweakRepositorySubscriptions.Update
 private func installSelection(_ choice: TweakRepositorySubscriptions.Selection, store: TweakRepositorySubscriptions,
                               _ a: TweakArguments) {
     do {
-        let signed = store.subscriptions.contains {
+        let source = store.subscriptions.first {
             if case .signed = $0.trust(), $0.url == choice.repositoryURL { return true } else { return false }
         }
-        print("\(choice.entry.identifier) \(choice.entry.version) from \(choice.repositoryURL.absoluteString) (\(signed ? "listed in an index its publisher signed" : "an unverified catalog claim"))")
+        let standing = source == nil ? "an unverified catalog claim"
+            : source?.key == .builtIn ? "listed in an index its publisher signed" : "listed in an index signed by the key you added"
+        print("\(choice.entry.identifier) \(choice.entry.version) from \(choice.repositoryURL.absoluteString) (\(standing))")
         print("downloading \(choice.entry.url.absoluteString) (\(choice.entry.size) bytes)…")
         let reviewed = try TweakRepositoryPackage.open(choice.entry, from: choice.repositoryURL)
         print("download matches the catalog entry: sha256 \(choice.entry.sha256)")
@@ -253,11 +255,36 @@ private func repoUsage() -> Never {
           "         downloads one package from a saved index (the highest listed version, or the one named),\n" +
           "         checks it against its entry, then reviews and installs it like a .dwtweak file. an older\n" +
           "         version than the installed one also needs --allow-downgrade. run dw repo check first.\n" +
-          "       dw repo add <https-index-url> [--prerelease]\n" +
+          "       dw repo add <https-index-url> [--prerelease] [--key <base64 | key-file>]\n" +
+          "         --key pins the repository author's public key: its index is then refused unless that key\n" +
+          "         signed it. the key says who holds it, not who they are; get it from the author directly.\n" +
+          "       dw repo key <https-index-url> [--set <base64 | key-file> | --remove] [--yes]\n" +
+          "         shows the key, or changes or removes it. a change needs --yes, and drops what was checked\n" +
+          "         under the old key. removing it makes the repository an unverified one again.\n" +
           "       dw repo remove <https-index-url>\n" +
           "       dw repo prerelease <https-index-url> on|off\n" +
           "       dw repo list | check  (check fetches indexes; neither downloads packages)")
     exit(2)
+}
+
+/// `--key` takes the base64 text or a file holding the key (raw 32 bytes, or the base64 text).
+private func repoKeyArgument(_ value: String) throws -> Data {
+    let path = (value as NSString).expandingTildeInPath
+    var isDirectory: ObjCBool = false
+    if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue {
+        let size = (try FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+        guard size <= 128 else { fail("that file is too large to be a repository key") }
+        return try TweakRepositorySubscriptions.Key.parse(file: Data(contentsOf: URL(fileURLWithPath: path)))
+    }
+    return try TweakRepositorySubscriptions.Key.parse(value)
+}
+
+private func repoKeyLine(_ key: TweakRepositorySubscriptions.KeySource) -> String {
+    switch key {
+    case .none: return "no key: an unverified repository"
+    case .builtIn: return "key built into Workbench (first-party)"
+    case let .added(fingerprint): return "key you added: sha256 \(fingerprint)"
+    }
 }
 
 private func repoSubscriptionsCommand(_ args: [String]) {
@@ -266,9 +293,53 @@ private func repoSubscriptionsCommand(_ args: [String]) {
         var store = try TweakRepositorySubscriptions()
         switch verb {
         case "add":
-            guard args.count == 2 || (args.count == 3 && args[2] == "--prerelease") else { repoUsage() }
-            try store.add(args[1], includePrereleases: args.count == 3)
+            var rest = Array(args.dropFirst(2)), key: Data?
+            if let at = rest.firstIndex(of: "--key") {
+                guard at + 1 < rest.count else { repoUsage() }
+                key = try repoKeyArgument(rest[at + 1])
+                rest.removeSubrange(at...(at + 1))
+            }
+            guard args.count >= 2, rest.isEmpty || rest == ["--prerelease"] else { repoUsage() }
+            try store.add(args[1], includePrereleases: !rest.isEmpty, key: key)
             print("added \(args[1]); run dw repo check to fetch its index")
+            if let key {
+                print("  its index must be signed by the key you added (sha256 \(TweakRepositorySubscriptions.Key.fingerprint(key)))")
+            }
+        case "key":
+            guard args.count >= 2 else { repoUsage() }
+            let url = try TweakRepository.checkedURL(args[1]).absoluteString
+            guard let subscription = store.subscriptions.first(where: { $0.url.absoluteString == url }) else {
+                fail("repository not found")
+            }
+            var rest = Array(args.dropFirst(2))
+            let confirmed = rest.contains("--yes")
+            rest.removeAll { $0 == "--yes" }
+            if rest.isEmpty {
+                guard !confirmed else { repoUsage() }
+                print("\(url)\n  \(repoKeyLine(subscription.key))")
+                return
+            }
+            let new: Data?
+            if rest == ["--remove"] { new = nil }
+            else if rest.count == 2, rest[0] == "--set" { new = try repoKeyArgument(rest[1]) }
+            else { repoUsage() }
+            if subscription.key == .builtIn { fail("this repository's key is built into Workbench and cannot be changed") }
+            let newLine = new.map { "the key with sha256 \(TweakRepositorySubscriptions.Key.fingerprint($0))" } ?? "no key (an unverified repository)"
+            if let new, subscription.key == .added(fingerprint: TweakRepositorySubscriptions.Key.fingerprint(new)) {
+                print("that is already this repository's key; nothing changed")
+                return
+            }
+            guard confirmed else {
+                print("\(url)\n  now: \(repoKeyLine(subscription.key))\n  would become: \(newLine)")
+                print(new == nil
+                      ? "  without a key its index is a set of unverified claims, from whoever answers at that address."
+                      : "  the saved index would need checking again, against the new key.")
+                print("nothing changed. add --yes to do it.")
+                exit(2)
+            }
+            try store.setKey(new, for: url)
+            print("\(url)\n  now: \(newLine)")
+            if new != nil { print("  run dw repo check to check its index against this key") }
         case "remove":
             guard args.count == 2 else { repoUsage() }
             try store.remove(args[1])
@@ -285,10 +356,12 @@ private func repoSubscriptionsCommand(_ args: [String]) {
                 if let date = subscription.lastSuccess {
                     print("  last successful fetch: \(ISO8601DateFormatter().string(from: date)); \(subscription.index?.packages.count ?? 0) \(subscription.requiresSignature ? "package claims" : "unverified package claims")")
                 } else { print("  never fetched") }
+                if case .added = subscription.key { print("  \(repoKeyLine(subscription.key))") }
                 switch subscription.trust() {
                 case .unverified: break
                 case let .signed(sequence, expires):
-                    print("  index signed by its publisher: sequence \(sequence), good until \(ISO8601DateFormatter().string(from: expires))")
+                    let signer = subscription.key == .builtIn ? "its publisher (key built into Workbench)" : "the key you added"
+                    print("  index signed by \(signer): sequence \(sequence), good until \(ISO8601DateFormatter().string(from: expires))")
                 case let .expired(date):
                     print("  index signature expired \(ISO8601DateFormatter().string(from: date)); run dw repo check")
                 case .unsigned:

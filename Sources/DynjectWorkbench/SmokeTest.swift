@@ -219,6 +219,29 @@ struct SmokeTest {
         _ = check("browse fixture package", await wait { await AXSelf.exists("repo-review-org.example.smoke") },
                   "package row is visible from cached index")
         snapshot("repository-page")
+        // A key the user adds: typed into the page, pinned on a second press, removed only after a confirmation.
+        let smokeKey = Data(repeating: 7, count: 32).base64EncodedString()
+        let opened = await pressWhenReady("repo-key-edit")
+        let typed = await wait { await AXSelf.exists("repo-key-draft") }
+        model.repositories.keyDraft = smokeKey   // the field ignores a value set through accessibility
+        let fingerprint = TweakRepositorySubscriptions.Key.fingerprint(Data(repeating: 7, count: 32))
+        // The button is disabled until the page has drawn the draft, and a press on a disabled button reports success.
+        let keyed = await wait {
+            _ = await AXSelf.press("repo-key-save")
+            return model.repositories.subscriptions.first?.key == .added(fingerprint: fingerprint)
+        }
+        let pinned = keyed
+        _ = check("pin a repository key", opened && typed && pinned && keyed
+                  && model.repositories.subscriptions.first?.trust() == .unsigned,
+                  "key saved; the index fetched without it no longer counts")
+        snapshot("repository-key")
+        let asked = await pressWhenReady("repo-key-remove")
+        let confirmShown = await wait { await AXSelf.exists("repo-key-remove-confirm") }
+        let stillKeyed = model.repositories.subscriptions.first?.key != TweakRepositorySubscriptions.KeySource.none
+        let confirmed = await pressWhenReady("repo-key-remove-confirm")
+        let unkeyed = await wait { model.repositories.subscriptions.first?.key == TweakRepositorySubscriptions.KeySource.none }
+        _ = check("remove a repository key", asked && confirmShown && stillKeyed && confirmed && unkeyed,
+                  "one press asks, the second removes")
         let toggled = await pressWhenReady("repo-prereleases")
         let prefSaved = await wait { model.repositories.subscriptions.first?.includePrereleases == true }
         _ = check("prerelease preference", toggled && prefSaved,

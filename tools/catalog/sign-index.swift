@@ -4,6 +4,13 @@
 //   swift tools/catalog/sign-index.swift [--days N] [--key FILE]   sign; the sequence is the last one plus one
 //   swift tools/catalog/sign-index.swift --verify                  check the signature that is there, sign nothing
 //
+// for the author of another repository (docs/tweak-repositories.md, "a repository with your own key"):
+//
+//   swift sign-index.swift --generate-key FILE                     make a key: FILE (private, 0600), prints the public key
+//   swift sign-index.swift --public --key FILE                     print that key's public half again
+//   swift sign-index.swift --index INDEX.json --key FILE [--days N]   sign INDEX.json, writing INDEX.json.sig beside it
+//   swift sign-index.swift --index INDEX.json --verify --public-key BASE64
+//
 // the key is the first-party release key in the login Keychain (the engine's release tools made it and back it
 // up); the Keychain may ask before it is read. --key names a raw 32-byte private key file instead, for a test
 // catalog: the result then fails --verify against the pinned key, on purpose.
@@ -32,15 +39,46 @@ func option(_ name: String) -> String? {
 }
 let verifyOnly = arguments.contains("--verify")
 arguments.removeAll { $0 == "--verify" }
+let printPublic = arguments.contains("--public")
+arguments.removeAll { $0 == "--public" }
 let keyFile = option("--key")
+let newKeyFile = option("--generate-key")
+let indexPath = option("--index")
+let verifyKey = option("--public-key")
 let days = option("--days").map { Int($0) ?? 0 } ?? 180
 guard arguments.isEmpty, (1...730).contains(days) else {
-    fail("usage: sign-index.swift [--days 1-730] [--key FILE] | --verify")
+    fail("usage: sign-index.swift [--index FILE] [--days 1-730] [--key FILE] | [--index FILE] --verify [--public-key BASE64]"
+         + " | --generate-key FILE | --public --key FILE")
 }
+
+if let newKeyFile {
+    // O_EXCL: never write over a key that is there. the file is the only copy; back it up.
+    let key = Curve25519.Signing.PrivateKey()
+    let fd = open(newKeyFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { fail("cannot create \(newKeyFile) (it must not exist yet)") }
+    let raw = key.rawRepresentation
+    let wrote = raw.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+    close(fd)
+    guard wrote == raw.count else { fail("cannot write \(newKeyFile)") }
+    print("private key: \(newKeyFile) (keep it secret and backed up; it is not encrypted)")
+    print("public key, to give to your users: \(key.publicKey.rawRepresentation.base64EncodedString())")
+    exit(0)
+}
+if printPublic {
+    guard let keyFile, let raw = try? Data(contentsOf: URL(fileURLWithPath: keyFile)), raw.count == 32,
+          let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) else { fail("--public needs --key FILE, a raw 32-byte key") }
+    print(key.publicKey.rawRepresentation.base64EncodedString())
+    exit(0)
+}
+// another repository's index is never signed with the first-party key, and never checked against it by default.
+if indexPath != nil, !verifyOnly, keyFile == nil { fail("--index needs --key FILE: your own key") }
+if indexPath != nil, verifyOnly, verifyKey == nil { fail("--index --verify needs --public-key BASE64") }
+if let verifyKey, Data(base64Encoded: verifyKey)?.count != 32 { fail("--public-key is 32 bytes in base64") }
 
 let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().appendingPathComponent("catalog")
-let indexFile = catalog.appendingPathComponent("index.json"), signatureFile = catalog.appendingPathComponent("index.json.sig")
+let indexFile = indexPath.map { URL(fileURLWithPath: $0) } ?? catalog.appendingPathComponent("index.json")
+let signatureFile = URL(fileURLWithPath: indexFile.path + ".sig")
 guard let index = try? Data(contentsOf: indexFile) else { fail("cannot read \(indexFile.path)") }
 let digest = SHA256.hash(data: index).map { String(format: "%02x", $0) }.joined()
 let formatter = ISO8601DateFormatter()
@@ -59,7 +97,7 @@ func saved() -> Saved? {
 func check(_ s: Saved, against publicKey: Data) -> String? {
     guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
           key.isValidSignature(s.signature, for: message(sha256: s.sha256, sequence: s.sequence, expires: s.expires)) else {
-        return "not signed by the pinned key"
+        return "not signed by that key"
     }
     if s.sha256 != digest { return "the signature is for a different index.json; sign it again" }
     guard let date = formatter.date(from: s.expires), date > Date() else { return "expired on \(s.expires); sign it again" }
@@ -68,8 +106,8 @@ func check(_ s: Saved, against publicKey: Data) -> String? {
 
 if verifyOnly {
     guard let s = saved() else { fail("no readable \(signatureFile.lastPathComponent)") }
-    if let problem = check(s, against: Data(base64Encoded: pinnedPublicKey)!) { fail(problem) }
-    print("index.json.sig is good: sequence \(s.sequence), until \(s.expires)")
+    if let problem = check(s, against: Data(base64Encoded: verifyKey ?? pinnedPublicKey)!) { fail(problem) }
+    print("\(signatureFile.lastPathComponent) is good: sequence \(s.sequence), until \(s.expires)")
     exit(0)
 }
 
@@ -109,4 +147,4 @@ let text = """
 
 """
 do { try Data(text.utf8).write(to: signatureFile, options: .atomic) } catch { fail("cannot write \(signatureFile.path)") }
-print("signed index.json: sequence \(sequence), until \(expires) (\(days) days)")
+print("signed \(indexFile.lastPathComponent): sequence \(sequence), until \(expires) (\(days) days)")

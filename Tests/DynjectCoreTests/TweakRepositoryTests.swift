@@ -120,6 +120,207 @@ final class TweakRepositoryTests: XCTestCase {
 
     /// The catalog source in this repository is what gets published: its index has to carry the pinned key's
     /// signature (tools/catalog/sign-index.swift). Its date isn't judged here; staging checks that.
+    // MARK: Keys the user adds (c2)
+
+    private func statement(_ index: Data, _ sequence: Int, by key: Curve25519.Signing.PrivateKey,
+                           expires: String = "2027-06-01T00:00:00Z") throws -> Data {
+        let digest = TweakRepositorySignature.sha256(index)
+        let signature = try key.signature(for: TweakRepositorySignature.message(sha256: digest, sequence: sequence, expires: expires))
+        return try JSONSerialization.data(withJSONObject: ["formatVersion": 1, "sequence": sequence, "expires": expires,
+                                                           "sha256": digest, "signature": signature.base64EncodedString()])
+    }
+
+    /// What Workbench 0.1.34 and earlier do with a store file: they accept version 1 only, and know no key field.
+    private func olderBuildLoads(_ file: URL) throws -> Bool {
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        return root["formatVersion"] as? Int == 1
+    }
+
+    /// A repository with a key the user added gets the default catalog's treatment, and says whose key it is.
+    func testAddedKeyGetsThePinnedTreatment() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-added-key-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let key = Curve25519.Signing.PrivateKey(), stranger = Curve25519.Signing.PrivateKey()
+        let url = "https://example.org/theirs/index.json"
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [:])
+        try store.add(url, key: key.publicKey.rawRepresentation)
+        let fingerprint = TweakRepositorySubscriptions.Key.fingerprint(key.publicKey.rawRepresentation)
+        XCTAssertEqual(store.subscriptions[0].key, .added(fingerprint: fingerprint))
+        XCTAssertTrue(store.subscriptions[0].requiresSignature)
+
+        var e = entry()
+        let one = try index([e])
+        e["version"] = "1.3.0"; e["url"] = "https://example.org/tweaks/clock-1.3.0.dwtweak"
+        let two = try index([entry(), e])
+        func check(_ index: Data, _ signature: Data?) throws {
+            try store.refresh(fetcher: { asked, _ in
+                guard asked.absoluteString.hasSuffix(".sig") else { return index }
+                guard let signature else { throw TweakRepository.Failure.refused("no such file") }
+                return signature
+            }, now: now)
+        }
+        try check(one, nil)
+        XCTAssertNil(store.subscriptions[0].index, "no signature, nothing saved")
+        try check(one, try statement(one, 5, by: stranger))
+        XCTAssertNil(store.subscriptions[0].index)
+        XCTAssertEqual(store.subscriptions[0].lastError, "Tweak repository signature: not signed by this repository's key")
+        try check(two, try statement(two, 5, by: key))
+        XCTAssertEqual(store.subscriptions[0].index?.packages.count, 2)
+        guard case .signed(sequence: 5, _) = store.subscriptions[0].trust(now: now) else { return XCTFail("\(store.subscriptions[0].trust(now: now))") }
+        try check(one, try statement(one, 4, by: key))
+        XCTAssertEqual(store.subscriptions[0].index?.packages.count, 2, "an older index is refused, the saved one stays")
+        XCTAssertTrue(store.subscriptions[0].lastError?.contains("older than the one already saved") == true)
+
+        // It survives a reload, in a store older builds refuse whole.
+        let reloaded = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [:])
+        XCTAssertEqual(reloaded.subscriptions[0].key, .added(fingerprint: fingerprint))
+        XCTAssertFalse(try olderBuildLoads(file))
+    }
+
+    /// The downgrade case from the plan: a repository that has a key is never served as an unverified one. An older
+    /// build cannot load the store, so it can neither use the repository unverified nor save the store without the
+    /// key; and a store edited down to version 1 with the key still in it is refused here too.
+    func testAKeyedRepositoryNeverBecomesUnverifiedByItself() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-downgrade-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let url = "https://example.org/theirs/index.json", plain = "https://example.org/plain/index.json"
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [:])
+        try store.add(plain)
+        XCTAssertTrue(try olderBuildLoads(file), "without added keys the store stays version 1")
+        try store.add(url, key: key)
+        XCTAssertFalse(try olderBuildLoads(file))
+
+        // Edited down by hand, key left in: version 1 no longer protects it.
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        root["formatVersion"] = 1
+        let edited = folder.appendingPathComponent("edited.json")
+        try JSONSerialization.data(withJSONObject: root).write(to: edited)
+        XCTAssertThrowsError(try TweakRepositorySubscriptions(file: edited, seedDefaultCatalog: false, keys: [:]))
+        // A key that is not a key.
+        var bad = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var records = try XCTUnwrap(bad["repositories"] as? [[String: Any]])
+        records[1]["key"] = "c2hvcnQ="
+        bad["repositories"] = records
+        try JSONSerialization.data(withJSONObject: bad).write(to: edited)
+        XCTAssertThrowsError(try TweakRepositorySubscriptions(file: edited, seedDefaultCatalog: false, keys: [:]))
+        // A version this build does not know.
+        root["formatVersion"] = 3
+        try JSONSerialization.data(withJSONObject: root).write(to: edited)
+        XCTAssertThrowsError(try TweakRepositorySubscriptions(file: edited, seedDefaultCatalog: false, keys: [:]))
+
+        // Other edits keep the key and the version.
+        try store.setPrereleases(true, for: url)
+        try store.remove(plain)
+        XCTAssertFalse(try olderBuildLoads(file))
+        XCTAssertTrue(store.subscriptions[0].requiresSignature)
+
+        // Only the explicit act removes it; then, and only then, the store is version 1 again.
+        try store.setKey(nil, for: url)
+        XCTAssertEqual(store.subscriptions[0].key, .none)
+        XCTAssertEqual(store.subscriptions[0].trust(), .unverified)
+        XCTAssertTrue(try olderBuildLoads(file))
+    }
+
+    func testChangingOrRemovingAKeyDropsTheSavedStatement() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-key-change-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let first = Curve25519.Signing.PrivateKey(), second = Curve25519.Signing.PrivateKey()
+        let url = "https://example.org/theirs/index.json"
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let one = try index([entry()])
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [:])
+        try store.add(url)
+        XCTAssertEqual(store.subscriptions[0].trust(now: now), .unverified)
+        func check(_ signature: Data?) throws {
+            try store.refresh(fetcher: { asked, _ in
+                guard asked.absoluteString.hasSuffix(".sig") else { return one }
+                guard let signature else { throw TweakRepository.Failure.refused("no such file") }
+                return signature
+            }, now: now)
+        }
+        try check(nil)
+        XCTAssertNotNil(store.subscriptions[0].index, "no key yet: the index is saved as unverified claims")
+
+        // A key is added to a repository that had none: what is saved was never checked.
+        try store.setKey(first.publicKey.rawRepresentation, for: url)
+        XCTAssertEqual(store.subscriptions[0].trust(now: now), .unsigned)
+        XCTAssertNotNil(store.subscriptions[0].trust(now: now).blocksInstall)
+        XCTAssertTrue(store.updateCandidates(installed: ["org.example.clock": SemanticVersion("1.0.0")!], now: now).isEmpty)
+        try check(try statement(one, 9, by: first))
+        guard case .signed(sequence: 9, _) = store.subscriptions[0].trust(now: now) else { return XCTFail() }
+        XCTAssertEqual(store.updateCandidates(installed: ["org.example.clock": SemanticVersion("1.0.0")!], now: now).count, 1)
+
+        // Setting the same key again changes nothing.
+        try store.setKey(first.publicKey.rawRepresentation, for: url)
+        guard case .signed(sequence: 9, _) = store.subscriptions[0].trust(now: now) else { return XCTFail() }
+
+        // Replaced: the old statement goes, the old key's signature no longer counts, the new key starts its own count.
+        try store.setKey(second.publicKey.rawRepresentation, for: url)
+        XCTAssertEqual(store.subscriptions[0].trust(now: now), .unsigned)
+        try check(try statement(one, 10, by: first))
+        XCTAssertEqual(store.subscriptions[0].trust(now: now), .unsigned)
+        XCTAssertEqual(store.subscriptions[0].lastError, "Tweak repository signature: not signed by this repository's key")
+        try check(try statement(one, 2, by: second))
+        guard case .signed(sequence: 2, _) = store.subscriptions[0].trust(now: now) else { return XCTFail() }
+
+        // Removed, explicitly: an unverified repository from here on.
+        try store.setKey(nil, for: url)
+        XCTAssertEqual(store.subscriptions[0].trust(now: now), .unverified)
+        XCTAssertThrowsError(try store.setKey(nil, for: "https://example.org/unknown/index.json"))
+    }
+
+    func testAKeyChangedDuringACheckDiscardsWhatWasFetched() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-key-race-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let url = "https://example.org/theirs/index.json"
+        let one = try index([entry()])
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [:])
+        try store.add(url)
+        // The index is fetched as an unverified one while another process adds a key.
+        try store.refresh(fetcher: { _, _ in
+            var other = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [:])
+            try other.setKey(key, for: url)
+            return one
+        })
+        XCTAssertNil(store.subscriptions[0].index, "fetched without a signature check, so not saved under a key")
+        XCTAssertTrue(store.subscriptions[0].requiresSignature)
+    }
+
+    func testBuiltInKeysCannotBeReplacedAndKeysAreParsedStrictly() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repo-key-builtin-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("subscriptions.json")
+        let builtIn = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let mine = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let url = "https://example.org/first-party/index.json"
+        var store = try TweakRepositorySubscriptions(file: file, seedDefaultCatalog: false, keys: [url: [builtIn]])
+        XCTAssertThrowsError(try store.add(url, key: mine))
+        try store.add(url)
+        XCTAssertEqual(store.subscriptions[0].key, .builtIn)
+        XCTAssertThrowsError(try store.setKey(mine, for: url))
+        XCTAssertThrowsError(try store.setKey(nil, for: url))
+        XCTAssertEqual(store.subscriptions[0].key, .builtIn)
+        XCTAssertThrowsError(try store.add("https://example.org/x/index.json", key: Data(count: 31)))
+
+        typealias Key = TweakRepositorySubscriptions.Key
+        XCTAssertEqual(try Key.parse("  \(mine.base64EncodedString())\n"), mine)
+        XCTAssertEqual(try Key.parse(file: mine), mine)
+        XCTAssertEqual(try Key.parse(file: Data((mine.base64EncodedString() + "\n").utf8)), mine)
+        for bad in ["", "not base64!", Data(count: 31).base64EncodedString(), Data(count: 33).base64EncodedString(),
+                    mine.base64EncodedString() + mine.base64EncodedString()] {
+            XCTAssertThrowsError(try Key.parse(bad), bad)
+        }
+        XCTAssertThrowsError(try Key.parse(file: Data(count: 4096)))
+        XCTAssertEqual(Key.fingerprint(mine).count, 64)
+    }
+
     func testCatalogSourceIsSignedWithThePinnedKey() throws {
         let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("catalog")

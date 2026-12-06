@@ -7,6 +7,8 @@ struct TweakRepositoriesView: View {
     @State private var newURL = ""
     @State private var newPrereleases = false
     @State private var search = ""
+    @State private var newKey = ""
+    @State private var confirmingKeyRemoval = false
 
     private var repositories: TweakRepositoriesModel { model.repositories }
     private var selected: TweakRepositorySubscriptions.Subscription? {
@@ -44,7 +46,7 @@ struct TweakRepositoriesView: View {
                     .disabled(repositories.isChecking || repositories.subscriptions.isEmpty)
                     .accessibilityIdentifier("repo-check")
             }
-            Text("Repositories are catalogs of claims. Checking downloads indexes only; choosing a package opens the normal install review. A signed catalog proves who published its index, not that a tweak is safe.")
+            Text("Repositories are catalogs of claims. Checking downloads indexes only; choosing a package opens the normal install review. A signed catalog proves which key published its index, not that a tweak is safe; a key you added proves only that its holder did.")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 TextField("https://example.org/index.json", text: $newURL)
@@ -54,6 +56,13 @@ struct TweakRepositoriesView: View {
                 Button("Add") { add() }
                     .disabled(newURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || repositories.isChecking)
                     .accessibilityIdentifier("repo-add")
+            }
+            HStack {
+                TextField("Publisher's key, base64 (optional)", text: $newKey)
+                    .textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                    .accessibilityIdentifier("repo-key")
+                Text("With a key, the index is refused unless that key signed it.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize()
             }
             if let error = repositories.error {
                 Label(error, systemImage: "xmark.octagon.fill")
@@ -76,6 +85,7 @@ struct TweakRepositoriesView: View {
         .axContainer("screen-repositories")
         .onAppear { repositories.reload(); selectAvailable() }
         .onChange(of: repositories.subscriptions.map(\.url)) { _, _ in selectAvailable() }
+        .onChange(of: selectedURL) { _, _ in repositories.keyDraft = nil; confirmingKeyRemoval = false }
     }
 
     private var repositoryList: some View {
@@ -123,7 +133,7 @@ struct TweakRepositoriesView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(subscription.index?.name ?? "Repository not checked")
                             .font(.headline)
-                        Text("\(Self.trustTitle(subscription.trust())): \(subscription.url.absoluteString)")
+                        Text("\(Self.trustTitle(subscription.trust(), key: subscription.key)): \(subscription.url.absoluteString)")
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                             .accessibilityIdentifier("repo-trust")
                         if subscription.url == TweakRepositorySubscriptions.defaultCatalogURL {
@@ -147,6 +157,7 @@ struct TweakRepositoriesView: View {
                     Label("Latest check failed: \(error)", systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(.orange).textSelection(.enabled)
                 }
+                keySection(subscription)
                 Toggle("Include prereleases in update checks", isOn: Binding(
                     get: { selected?.includePrereleases ?? false },
                     set: { repositories.setPrereleases($0, for: subscription.url) }
@@ -193,7 +204,8 @@ struct TweakRepositoriesView: View {
                     Text(entry.name).fontWeight(.medium)
                     Text("v\(entry.version.description)").font(.caption).foregroundStyle(.secondary)
                     if update {
-                        Text(signed ? "Update in a signed catalog" : "Unverified update candidate")
+                        Text(!signed ? "Unverified update candidate"
+                             : subscription.key == .builtIn ? "Update in a signed catalog" : "Update in a catalog signed by the key you added")
                             .font(.caption).foregroundStyle(signed ? Color.secondary : Color.orange)
                     }
                 }
@@ -216,22 +228,87 @@ struct TweakRepositoriesView: View {
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    /// What the saved index's standing is, for the line above the package list.
-    static func trustTitle(_ trust: TweakRepositorySubscriptions.Trust) -> String {
+    /// The key a repository's index is checked against, and the explicit ways to change it. A key built into
+    /// Workbench has no controls; a key the user added is changed or removed only after a second press.
+    @ViewBuilder private func keySection(_ subscription: TweakRepositorySubscriptions.Subscription) -> some View {
+        if subscription.key != .builtIn {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Group {
+                        if case let .added(fingerprint) = subscription.key {
+                            Text("Key you added: sha256 \(fingerprint)")
+                        } else {
+                            Text("No key: anyone who answers at this address can change this catalog.")
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                    .accessibilityIdentifier("repo-key-line")
+                    Spacer()
+                    Button(subscription.key == .none ? "Add Key…" : "Change Key…") { repositories.keyDraft = ""; confirmingKeyRemoval = false }
+                        .accessibilityIdentifier("repo-key-edit")
+                    if subscription.key != .none {
+                        Button("Remove Key…") { confirmingKeyRemoval = true; repositories.keyDraft = nil }
+                            .accessibilityIdentifier("repo-key-remove")
+                    }
+                }
+                .disabled(repositories.isChecking)
+                if let draft = repositories.keyDraft {
+                    HStack {
+                        TextField("Publisher's key, base64", text: Binding(get: { draft }, set: { repositories.keyDraft = $0 }))
+                            .textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                            .accessibilityIdentifier("repo-key-draft")
+                        Button(subscription.key == .none ? "Pin This Key" : "Replace Key") {
+                            repositories.setKey(draft, for: subscription.url)
+                            if repositories.error == nil { repositories.keyDraft = nil }
+                        }
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || repositories.isChecking)
+                        .accessibilityIdentifier("repo-key-save")
+                        Button("Cancel") { repositories.keyDraft = nil }
+                    }
+                    Text(subscription.key == .none
+                         ? "Get the key from the repository's author, not from the repository. The saved index stays unusable until a check finds it signed by this key."
+                         : "Replacing the key drops what was checked under the old one. Only do this if the author told you the key changed.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if confirmingKeyRemoval {
+                    HStack {
+                        Text("Without its key this becomes an unverified catalog: its index is taken from whoever answers at the address.")
+                            .font(.caption).foregroundStyle(.orange)
+                        Spacer()
+                        Button("Remove Key", role: .destructive) {
+                            repositories.setKey(nil, for: subscription.url)
+                            confirmingKeyRemoval = false
+                        }
+                        .disabled(repositories.isChecking)
+                        .accessibilityIdentifier("repo-key-remove-confirm")
+                        Button("Cancel") { confirmingKeyRemoval = false }
+                    }
+                }
+            }
+        }
+    }
+
+    /// What the saved index's standing is, for the line above the package list. A key the user added is never
+    /// described the way the built-in one is: it says who holds a key, not who they are.
+    static func trustTitle(_ trust: TweakRepositorySubscriptions.Trust,
+                           key: TweakRepositorySubscriptions.KeySource = .builtIn) -> String {
         switch trust {
         case .unverified: return "Unverified catalog"
         case let .signed(_, expires):
-            return "Signed catalog (index signed by its publisher, good until \(expires.formatted(date: .abbreviated, time: .omitted)))"
+            let until = expires.formatted(date: .abbreviated, time: .omitted)
+            if case .added = key { return "Signed by the key you added (not a first-party catalog; good until \(until))" }
+            return "Signed catalog (index signed by its publisher, good until \(until))"
         case .expired: return "Signature expired, check again"
         case .unsigned: return "Not checked against its signature yet, check again"
         }
     }
 
     private func add() {
-        repositories.add(newURL, includePrereleases: newPrereleases)
+        repositories.add(newURL, includePrereleases: newPrereleases, key: newKey)
         if repositories.error == nil {
             selectedURL = repositories.subscriptions.last?.url
             newURL = ""
+            newKey = ""
         }
     }
 
