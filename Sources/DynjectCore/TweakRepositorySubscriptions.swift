@@ -24,6 +24,8 @@ public struct TweakRepositorySubscriptions {
         /// The publisher's statement the saved index was checked against, when this repository has a pinned key.
         public let signature: SignedState?
         public let requiresSignature: Bool
+        /// Whose key the index has to be signed with, if any.
+        public let key: KeySource
 
         public func trust(now: Date = Date()) -> Trust {
             guard requiresSignature else { return .unverified }
@@ -31,6 +33,38 @@ public struct TweakRepositorySubscriptions {
             return signature.expires > now ? .signed(sequence: signature.sequence, expires: signature.expires)
                                            : .expired(signature.expires)
         }
+    }
+
+    /// Where a repository's key comes from. The two are told apart everywhere: a key you added says only that
+    /// the index comes from whoever holds that key, and nothing about who that is.
+    public enum KeySource: Equatable, Sendable {
+        case none
+        /// Built into Workbench (the default catalog, signed with the first-party release key).
+        case builtIn
+        /// Added by the user for this repository. `fingerprint` is the SHA-256 of the key, in hex.
+        case added(fingerprint: String)
+    }
+
+    /// A key a user adds for a repository: raw 32-byte Ed25519, written as base64 (what
+    /// `tools/catalog/sign-index.swift` prints).
+    public enum Key {
+        /// Parses base64 text (surrounding white space allowed) into the raw key.
+        public static func parse(_ text: String) throws -> Data {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.utf8.count <= 64, let raw = Data(base64Encoded: trimmed), raw.count == 32 else {
+                throw TweakRepositorySubscriptions.failure("a repository key is 32 bytes in base64 (44 characters)")
+            }
+            return raw
+        }
+
+        /// A file holding the key: the 32 raw bytes, or its base64 text.
+        public static func parse(file: Data) throws -> Data {
+            if file.count == 32 { return file }
+            guard file.count <= 128 else { throw TweakRepositorySubscriptions.failure("that file is too large to be a repository key") }
+            return try parse(String(decoding: file, as: UTF8.self))
+        }
+
+        public static func fingerprint(_ raw: Data) -> String { TweakRepositorySignature.sha256(raw) }
     }
 
     public struct SignedState: Equatable, Sendable {
@@ -74,8 +108,14 @@ public struct TweakRepositorySubscriptions {
         // Older Workbench builds ignore these two and drop them when they save.
         var sequence: Int?
         var expires: Date?
+        /// A key the user added, base64. Only in a version 2 store, which builds that would drop this field
+        /// refuse to load: a repository that has a key must never be read back as one without.
+        var key: String?
+
+        var addedKey: Data? { key.flatMap { Data(base64Encoded: $0) } }
     }
     private struct File: Codable {
+        /// 1, or 2 as soon as any repository has an added key (`storeVersion`).
         var formatVersion: Int
         var repositories: [Record]
         // Older Workbench builds ignore this field and can still read the store.
@@ -104,7 +144,8 @@ public struct TweakRepositorySubscriptions {
         }
         let bytes = try Data(contentsOf: file)
         guard bytes.count <= (Self.maxSubscriptions * (TweakRepository.maxIndexBytes * 2 + 4096)),
-              let stored = try? JSONDecoder().decode(File.self, from: bytes), stored.formatVersion == 1,
+              let stored = try? JSONDecoder().decode(File.self, from: bytes),
+              stored.formatVersion == 1 || stored.formatVersion == Self.keyedStoreVersion,
               stored.repositories.count <= Self.maxSubscriptions else { throw Self.failure("invalid subscription store") }
         var seen = Set<String>()
         for record in stored.repositories {
@@ -115,7 +156,11 @@ public struct TweakRepositorySubscriptions {
                   (record.snapshot == nil) == (record.lastSuccess == nil),
                   (record.sequence == nil) == (record.expires == nil),
                   record.sequence == nil || record.snapshot != nil,
-                  record.sequence.map({ $0 >= 1 && $0 <= TweakRepositorySignature.maxSequence }) ?? true else {
+                  record.sequence.map({ $0 >= 1 && $0 <= TweakRepositorySignature.maxSequence }) ?? true,
+                  // A key in a version 1 store was put there by hand, or the file was edited down: either way the
+                  // version no longer protects it.
+                  record.key == nil || (stored.formatVersion == Self.keyedStoreVersion && record.addedKey?.count == 32
+                                        && keys[record.url] == nil) else {
                 throw Self.failure("invalid subscription record")
             }
             if let snapshot = record.snapshot { _ = try TweakRepository.parse(snapshot) }
@@ -129,7 +174,21 @@ public struct TweakRepositorySubscriptions {
         }
     }
 
-    private static func failure(_ message: String) -> TweakRepository.Failure { .refused("Tweak repository: \(message)") }
+    static func failure(_ message: String) -> TweakRepository.Failure { .refused("Tweak repository: \(message)") }
+
+    /// The store version written when any repository has an added key. Builds from before added keys accept
+    /// only version 1 and refuse this store whole ("invalid subscription store"), so they can neither use a
+    /// keyed repository as an unverified one nor save the store without its keys.
+    static let keyedStoreVersion = 2
+
+    static func storeVersion(for records: [(key: String?, url: String)]) -> Int {
+        records.contains { $0.key != nil } ? keyedStoreVersion : 1
+    }
+
+    /// The keys this repository's index must be signed with: the built-in ones, else the one the user added.
+    private func trustedKeys(for record: Record) -> [Data]? {
+        keys[record.url] ?? record.addedKey.map { [$0] }
+    }
 
     private func save(_ updated: [Record]) throws {
         let parent = file.deletingLastPathComponent()
@@ -137,7 +196,8 @@ public struct TweakRepositorySubscriptions {
                                                 attributes: [.posixPermissions: 0o700])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(File(formatVersion: 1, repositories: updated, defaultCatalogSeeded: true))
+        let version = Self.storeVersion(for: updated.map { ($0.key, $0.url) })
+        let data = try encoder.encode(File(formatVersion: version, repositories: updated, defaultCatalogSeeded: true))
         try data.write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
@@ -176,17 +236,52 @@ public struct TweakRepositorySubscriptions {
                          signature: record.sequence.flatMap { sequence in
                              record.expires.map { SignedState(sequence: sequence, expires: $0) }
                          },
-                         requiresSignature: keys[record.url] != nil)
+                         requiresSignature: trustedKeys(for: record) != nil,
+                         key: keys[record.url] != nil ? .builtIn
+                             : record.addedKey.map { .added(fingerprint: Key.fingerprint($0)) } ?? .none)
         }
     }
 
-    public mutating func add(_ rawURL: String, includePrereleases: Bool = false) throws {
+    /// `key`: the publisher's key (raw 32 bytes). With one, the repository gets the default catalog's treatment:
+    /// its index is used only with a valid, unexpired signature that is not older than the one saved.
+    public mutating func add(_ rawURL: String, includePrereleases: Bool = false, key: Data? = nil) throws {
         let url = try TweakRepository.checkedURL(rawURL)
+        try Self.checkAddedKey(key, for: url.absoluteString, builtIn: keys)
         try change { records in
             guard records.count < Self.maxSubscriptions else { throw Self.failure("at most 32 subscriptions") }
             guard !records.contains(where: { $0.url == url.absoluteString }) else { throw Self.failure("repository already added") }
             records.append(Record(url: url.absoluteString, includePrereleases: includePrereleases,
-                                  lastSuccess: nil, lastError: nil, snapshot: nil))
+                                  lastSuccess: nil, lastError: nil, snapshot: nil, key: key?.base64EncodedString()))
+            return true
+        }
+    }
+
+    private static func checkAddedKey(_ key: Data?, for url: String, builtIn: [String: [Data]]) throws {
+        guard let key else { return }
+        guard key.count == 32 else { throw failure("a repository key is 32 bytes") }
+        guard builtIn[url] == nil else { throw failure("this repository's key is built into Workbench and cannot be replaced") }
+    }
+
+    /// Sets, replaces or (with nil) removes the key the user added for a saved repository. Always the user's
+    /// explicit act: nothing else changes a key. The saved statement was made under the old key, so it is
+    /// dropped. With a new key the saved index then counts as never checked and nothing installs from it until
+    /// the repository is checked again; the new key's sequence starts from whatever it signs first. With no key
+    /// the repository is an unverified one from here on.
+    public mutating func setKey(_ key: Data?, for rawURL: String) throws {
+        let url = try TweakRepository.checkedURL(rawURL)
+        try Self.checkAddedKey(key, for: url.absoluteString, builtIn: keys)
+        guard keys[url.absoluteString] == nil else {
+            throw Self.failure("this repository's key is built into Workbench and cannot be removed")
+        }
+        try change { records in
+            guard let offset = records.firstIndex(where: { $0.url == url.absoluteString }) else {
+                throw Self.failure("repository not found")
+            }
+            let encoded = key?.base64EncodedString()
+            guard records[offset].key != encoded else { return false }
+            records[offset].key = encoded
+            records[offset].sequence = nil
+            records[offset].expires = nil
             return true
         }
     }
@@ -218,8 +313,9 @@ public struct TweakRepositorySubscriptions {
     public mutating func refresh(fetcher: (URL, Int) throws -> Data, now: Date = Date(),
                                  shouldContinue: () -> Bool = { true },
                                  progress: (Int, Int) -> Void = { _, _ in }) throws {
-        let targets = records.map(\.url)
-        for (offset, rawURL) in targets.enumerated() {
+        let targets = records.map { ($0.url, trustedKeys(for: $0)) }
+        let builtIn = keys
+        for (offset, (rawURL, trusted)) in targets.enumerated() {
             guard shouldContinue() else { break }
             let url = URL(string: rawURL)!
             var outcome: Result<(Data, TweakRepositorySignature.Statement?), Error>
@@ -227,7 +323,7 @@ public struct TweakRepositorySubscriptions {
                 let bytes = try fetcher(url, TweakRepository.maxIndexBytes)
                 _ = try TweakRepository.parse(bytes)
                 var statement: TweakRepositorySignature.Statement?
-                if let trusted = keys[rawURL] {
+                if let trusted {
                     let file = try fetcher(TweakRepositorySignature.url(for: url), TweakRepositorySignature.maxBytes)
                     statement = try TweakRepositorySignature.verify(index: bytes, signatureFile: file,
                                                                     publicKeys: trusted, now: now)
@@ -239,6 +335,8 @@ public struct TweakRepositorySubscriptions {
             try change { records in
                 // Another process may have removed this source while its fetch was in flight.
                 guard let current = records.firstIndex(where: { $0.url == rawURL }) else { return false }
+                // Or changed its key: what was fetched was checked against the old one, or against none.
+                guard (builtIn[rawURL] ?? records[current].addedKey.map { [$0] }) == trusted else { return false }
                 // Judged under the lock, against what is saved now.
                 if case let .success((bytes, statement?)) = outcome, let seen = records[current].sequence,
                    statement.sequence < seen || (statement.sequence == seen && records[current].snapshot != bytes) {

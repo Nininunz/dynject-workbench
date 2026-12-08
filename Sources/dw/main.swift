@@ -209,7 +209,8 @@ default:
       dw engine status | check [--prerelease] | plan <assets>   read-only engine release review
       dw engine install <assets> [--yes] [--migrate]           reviewed one-shot engine install
       dw repo inspect <https-index-url | local-json-file>     read-only tweak catalog preview
-      dw repo add <https-index-url> [--prerelease] | list | check | remove <url>
+      dw repo add <https-index-url> [--prerelease] [--key <base64 | key-file>] | list | check | remove <url>
+      dw repo key <url> [--set <base64 | key-file> | --remove] [--yes]
       dw repo install <identifier> [--version X] [--from <index-url>] [install options]   reviewed install from a saved index
       dw why <tweak> <app> [--no-log] [--json]   why a tweak does or doesn't load into an app (read-only)
       dw hooks <app> [--scan] [--json]   what the tweaks in a running app have hooked, and clashes (read-only)

@@ -128,9 +128,10 @@ revisited before background downloads or unattended installs are considered.
 ## signed indexes
 
 a repository whose key Workbench pins must publish a signature for its index.
-today that is one repository, the default catalog, and the key is the
-first-party release key (the one engine releases are signed with). there is
-no way yet to add a key for another repository: those stay unverified.
+the default catalog's key is built in: it is the first-party release key (the
+one engine releases are signed with). for any other repository you can add
+its author's key yourself; see "a repository with your own key" below. a
+repository with no key stays unverified.
 
 the signature file lives at the index URL plus `.sig`, at most 4096 bytes, one
 JSON object with exactly these fields:
@@ -166,7 +167,76 @@ a pinned repository to unverified: its checks fail until the file is back.
 
 the publisher has to sign again before `expires` (180 days by default) even
 if nothing changed, or the catalog stops offering packages to signed clients.
-rotating the key takes a Workbench release that pins the new one.
+rotating the built-in key takes a Workbench release that pins the new one.
+
+## a repository with your own key
+
+anyone can host a signed repository. the index and the signature file are the
+ones described above; only the key differs. [publishing.md](publishing.md)
+is the walkthrough, and `tools/catalog/new-repository.sh` makes the folder
+with a `publish.sh` that runs the commands below for you.
+
+for the author. `tools/catalog/sign-index.swift` is one file and needs only
+the swift that comes with the command line tools:
+
+    swift sign-index.swift --generate-key ~/my-repo.key
+    swift sign-index.swift --index index.json --key ~/my-repo.key
+    swift sign-index.swift --index index.json --verify --public-key <base64>
+
+the first line writes a new private key (raw 32 bytes, mode 0600, never over
+an existing file) and prints the public key, 44 characters of base64.
+`--public --key FILE` prints it again. the second writes `index.json.sig`
+beside the index, with the sequence one higher than the file that was there
+and good for 180 days (`--days N`, up to 730). publish both files at the same
+address. sign again after every change to the index, and before the old
+signature runs out even if nothing changed. keep the `.sig` you last
+published: the sequence is read from it, and a lower one is refused by every
+client that saw the higher one.
+
+the private key file is not encrypted. keep it off the web server and keep a
+copy somewhere else: without it you cannot publish, and your users would each
+have to replace the key by hand. give your users the public key some other
+way than the repository itself (your own site, a message), since a key
+fetched from the place it is meant to check proves nothing.
+
+for the user:
+
+    dw repo add https://example.org/index.json --key <base64 | key-file>
+    dw repo key https://example.org/index.json
+    dw repo key https://example.org/index.json --set <base64 | key-file> --yes
+    dw repo key https://example.org/index.json --remove --yes
+
+or the key field under the address on the Repositories page, and Add Key…,
+Change Key… and Remove Key… on a saved repository. from then on that
+repository gets the default catalog's treatment: both files are fetched, the
+four checks above apply, and nothing is offered from an index that fails them.
+
+what Workbench says about it is different on purpose. the default catalog is
+"signed by its publisher"; yours is "signed by the key you added", with the
+key's SHA-256. the key proves that whoever holds it published the index. it
+says nothing about who that is, and nothing about the tweaks.
+
+rules for the key:
+
+- a repository that has a key never becomes an unverified one by itself. a
+  missing or bad signature fails the check and the saved index stays.
+- changing or removing the key is a separate, confirmed act (`--yes`, or a
+  second press in Workbench). `dw repo key` without `--yes` only prints what
+  would change.
+- a new key starts from nothing: the saved sequence and expiry are dropped,
+  and the saved index offers no packages until a check finds it signed by the
+  new key. adding a key to a repository that had none does the same.
+- a check that was running while the key changed is thrown away.
+- the built-in key of the default catalog cannot be replaced or removed.
+
+the store. keys live in `Repositories/subscriptions.json`, as `"key"` on the
+repository. the file's `formatVersion` is 2 while any repository has an added
+key and 1 otherwise. Workbench 0.1.34 and earlier accept version 1 only, so
+they refuse the whole store instead of loading a keyed repository as an
+unverified one and saving it back without its key. going back to an older
+Workbench therefore means removing the added keys first (the store is then
+version 1 again), or the older build reports the store as unreadable and
+changes nothing. a version 1 file with a key in it is refused as well.
 
 ## parser audit
 

@@ -12,6 +12,8 @@ final class TweakRepositoriesModel {
     private(set) var checkedCount = 0
     private(set) var totalCount = 0
     var error: String?
+    /// The key being typed for the selected repository; nil while the page's key editor is closed.
+    var keyDraft: String?
     @ObservationIgnored private var store: TweakRepositorySubscriptions?
     @ObservationIgnored private var checkTask: Task<Void, Never>?
     @ObservationIgnored private var checkGeneration: UUID?
@@ -43,8 +45,18 @@ final class TweakRepositoriesModel {
         } catch { self.error = error.localizedDescription }
     }
 
-    func add(_ url: String, includePrereleases: Bool) {
-        edit { try $0.add(url.trimmingCharacters(in: .whitespacesAndNewlines), includePrereleases: includePrereleases) }
+    /// `key` is the publisher's public key in base64, or empty for a repository without one.
+    func add(_ url: String, includePrereleases: Bool, key: String = "") {
+        edit {
+            let text = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            try $0.add(url.trimmingCharacters(in: .whitespacesAndNewlines), includePrereleases: includePrereleases,
+                       key: text.isEmpty ? nil : TweakRepositorySubscriptions.Key.parse(text))
+        }
+    }
+
+    /// Sets, replaces (base64 text) or removes (nil) the key the user added. The view asks first.
+    func setKey(_ key: String?, for url: URL) {
+        edit { try $0.setKey(try key.map { try TweakRepositorySubscriptions.Key.parse($0) }, for: url.absoluteString) }
     }
 
     func remove(_ url: URL) { edit { try $0.remove(url.absoluteString) } }

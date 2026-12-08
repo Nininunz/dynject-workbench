@@ -122,6 +122,7 @@ first steps
 4. respring: `dw respring`, or the respring button in workbench. apps only load
    tweaks at launch. textedit's apple menu now has a dynject submenu.
 5. write your own: `dw new MyTweak --app com.apple.TextEdit`. see TWEAKS.md.
+   to share it, docs/publishing.md; what a tweak can and cannot do, docs/tweak-limits.md.
 
 the [example tweak catalog](https://nininunz.github.io/dynject/) is a removable
 default in workbench -> repositories. older builds can add it with
@@ -187,6 +188,7 @@ where to go next
 ----------------
 
 - TWEAKS.md: writing tweaks.
+- docs/publishing.md: from `dw new` to your own signed repository. docs/tweak-limits.md: what a tweak may and may not do.
 - HACKING.md: changing the tools; layout, tests, how the pieces talk.
 - CHANGELOG.md: what changed per version.
 - KNOWN-ISSUES.md: what's broken or untested.

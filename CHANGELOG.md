@@ -7,6 +7,20 @@ newest first. for testers; the commit log has the details.
 unreleased
 ----------
 
+- for tweak authors: docs/publishing.md goes from `dw new` to a signed repository of your own that others
+  can add, and docs/tweak-limits.md says what a tweak can and cannot do and where it can load.
+  `tools/catalog/new-repository.sh` makes the repository folder (packages, index, signature, a
+  `publish.sh`), ready for github pages or any https host.
+
+- a repository can have its author's key. `dw repo add <url> --key <base64 | file>`, or the key field on
+  the Repositories page, pins it; from then on that repository's index is refused unless the key signed
+  it, as with the default catalog. Workbench calls it "signed by the key you added", never first-party.
+  `dw repo key <url>` shows, changes or removes the key; a change needs `--yes` (a second press in
+  Workbench) and drops what was checked under the old key. `tools/catalog/sign-index.swift` can now make
+  a key and sign any index (docs/tweak-repositories.md, "a repository with your own key").
+  note: while any repository has an added key, Workbench 0.1.34 and earlier refuse the repository store
+  rather than load that repository as an unverified one. remove the key before going back.
+
 
 0.1.34 (2026-12-04)
 -------------------
