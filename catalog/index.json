@@ -30,6 +30,15 @@
       "size": 98798
     },
     {
+      "identifier": "local.dynject.oledfinder",
+      "name": "OLED Finder",
+      "summary": "Pure black Finder browsers and Open/Save panels, with a customizable sidebar icon accent color.",
+      "version": "0.3.0",
+      "url": "https://nininunz.github.io/dynject/packages/local.dynject.oledfinder-0.3.0.dwtweak",
+      "sha256": "3f78c3bf6245a230ddfc8c3dbe257d0880f4dd31703106553dd5cc1f43ed85c5",
+      "size": 106743
+    },
+    {
       "identifier": "local.dynject.spotlightdrawer",
       "name": "Spotlight Drawer",
       "summary": "Sets the number of columns in Spotlight’s Apps grid.",
